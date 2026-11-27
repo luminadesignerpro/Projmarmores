@@ -363,7 +363,7 @@
   </div>
 
   <!-- TABS -->
-  <div class="tabs">
+  <div class="tabs" id="main-tabs">
     <button id="tab-orcamento" class="tab active" data-tab="orcamento" onclick="goTab('orcamento')">📋 Orçamento</button>
     <button id="tab-historico" class="tab" data-tab="historico" onclick="goTab('historico')">🗂️ Histórico</button>
     <button id="tab-produtos" class="tab" data-tab="produtos" onclick="goTab('produtos')">📦 Produtos & Serviços</button>
@@ -476,7 +476,10 @@
     <!-- Send / Save -->
     <div class="card">
       <div class="card-title">📤 Enviar / Salvar</div>
-      <button class="btn btn-whats btn-full" onclick="enviarWhatsApp()">📱 Enviar Orçamento pelo WhatsApp</button>
+      <button class="btn btn-whats btn-full" id="btn-whats-orc" onclick="enviarWhatsApp()">
+        <span id="whats-orc-spinner" class="spinner" style="display:none"></span>
+        <span id="whats-orc-btn-text">📱 Enviar Orçamento pelo WhatsApp</span>
+      </button>
       <button class="btn btn-gold btn-full" onclick="baixarPdfOrcamento()" style="margin-top:10px" id="btn-pdf-orc">
         <span id="pdf-orc-spinner" class="spinner" style="display:none"></span>
         <span id="pdf-orc-btn-text">📄 Enviar Orçamento em PDF</span>
@@ -664,6 +667,17 @@
     </div>
 
     <div class="card">
+      <div class="card-title">🔀 Organizar Botões do Menu</div>
+      <p style="font-size:12.5px;color:var(--muted);margin-bottom:14px;line-height:1.6;">
+        Use as setas para definir a ordem dos botões no menu principal. A alteração é salva automaticamente.
+      </p>
+      <div id="cfg-tabs-lista"></div>
+      <div class="actions" style="margin-top:10px;">
+        <button class="btn btn-sec btn-sm" onclick="resetarOrdemAbas()">🔄 Restaurar Ordem Padrão</button>
+      </div>
+    </div>
+
+    <div class="card">
       <div class="card-title">👁️ Pré-visualização</div>
       <div id="cfg-preview" style="font-size:13px;color:var(--text2);line-height:1.8;background:var(--surface);border-radius:var(--r-sm);padding:14px;border:1px solid var(--border-s);white-space:pre-wrap;font-family:monospace;"></div>
     </div>
@@ -718,7 +732,8 @@ const K = {
   orders: 'pjm_ordens',
   nextNum: 'pjm_next_num',
   products: 'pjm_produtos',
-  empresa: 'pjm_empresa'
+  empresa: 'pjm_empresa',
+  tabsOrder: 'pjm_tabs_order'
 };
 
 // ── DADOS DA EMPRESA (padrão) ──
@@ -932,6 +947,7 @@ function salvarItemNoCatalogo(id) {
   }
   save(K.products, produtos);
   updateDatalistProdutos();
+  aplicarOrdemAbas();
   renderProdutos();
 }
 
@@ -1109,47 +1125,85 @@ function abrirWhats(tel, msg) {
 function enviarWhatsApp() {
   const o = getOrc();
   const emp = getEmpresa();
-  if (!o.tel) { alert('Informe o WhatsApp do cliente.'); return; }
+  if (!o.nome && !o.itens.length) {
+    alert('Preencha pelo menos o nome do cliente ou um item antes de enviar.');
+    return;
+  }
 
-  // Linha separadora visual
-  const sep = '━━━━━━━━━━━━━━━━━━━━━━━━';
+  const btn = document.getElementById('btn-whats-orc');
+  const spinner = document.getElementById('whats-orc-spinner');
+  const btnTxt = document.getElementById('whats-orc-btn-text');
+  btn.disabled = true;
+  spinner.style.display = 'inline-block';
+  btnTxt.textContent = ' Gerando PDF...';
 
-  let m = `🏢 *${emp.nome}*\n`;
-  m += `${emp.subtitulo}\n`;
-  m += `📍 ${emp.endereco} – ${emp.cidade}\n`;
-  m += `📱 ${emp.whatsapp}\n`;
-  m += sep + '\n\n';
+  const endCliente = [o.end, o.num, o.apto, o.bairro].filter(Boolean).join(', ');
 
-  m += `📋 *ORÇAMENTO Nº ${o.numero}*\n`;
-  m += `📅 Data: ${o.data}\n`;
-  m += `👤 Cliente: ${o.nome || '—'}\n`;
-  if (o.tel) m += `📞 Tel: ${o.tel}\n`;
-  if (o.bairro) m += `📍 Local: ${o.bairro}\n`;
-  m += '\n' + sep + '\n\n';
+  fetch('/api/gerar-pdf-orcamento', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      numero: o.numero,
+      dataStr: o.data,
+      nome: o.nome || '',
+      cnpj: o.cnpj || '',
+      tel: o.tel || '',
+      bairro: o.bairro || '',
+      endereco: endCliente,
+      resp: o.resp || '',
+      itens: o.itens || [],
+      total: o.total || '',
+      forma: o.forma || '',
+      obs: o.obs || '',
+      prazo: o.prazo || '',
+      garantia: o.garantia || '',
+      empresa: emp
+    })
+  })
+    .then(async r => {
+      if (!r.ok) {
+        const data = await r.json().catch(() => ({}));
+        throw new Error(data.error || 'Erro ao gerar PDF do orçamento.');
+      }
+      return r.blob();
+    })
+    .then(blob => {
+      const fileName = `Orcamento-${(o.numero || '0001').replace('#', '')}.pdf`;
+      const file = new File([blob], fileName, { type: 'application/pdf' });
 
-  m += `*📦 DESCRIÇÃO DOS PRODUTOS/SERVIÇOS:*\n\n`;
-  o.itens.forEach((it, i) => {
-    m += `*${String(i+1).padStart(2,'0')}. ${it.desc}*\n`;
-    if (it.cor) m += `   🎨 Cor/Tipo: ${it.cor}\n`;
-    if (it.alt && it.larg) m += `   📐 Dimensões: ${it.alt}m × ${it.larg}m = ${it.m2}\n`;
-    if (it.bizt) m += `   ✂️ Lapidação: ${it.bizt}\n`;
-    m += `   🔢 Qtd: ${it.qtd || '1'}x\n`;
-    m += `   💰 Valor: *${it.total}*\n\n`;
-  });
-  if (!o.itens.length) m += '▸ (sem itens)\n\n';
+      if (navigator.share && navigator.canShare && navigator.canShare({ files: [file] })) {
+        return navigator.share({
+          title: `Orçamento ${o.numero} – ${emp.nome}`,
+          text: `Orçamento ${o.numero} - ${o.nome || 'Cliente'} (${o.total})`,
+          files: [file]
+        }).catch(e => {
+          if (e.name !== 'AbortError') console.warn(e);
+        });
+      }
 
-  m += sep + '\n\n';
-  m += `💰 *VALOR TOTAL: ${o.total}*\n\n`;
-  m += `💳 *Forma de Pagamento:* ${o.forma}\n`;
-  if (o.prazo) m += `⏳ *Prazo de Entrega:* ${o.prazo}\n`;
-  if (o.garantia) m += `🛡️ *Garantia:* ${o.garantia}\n`;
-  if (o.obs) m += `\n📋 *Observações:* ${o.obs}\n`;
-  m += '\n' + sep + '\n\n';
-  m += `💠 *Chave Pix para pagamento:*\n${emp.pix}\n\n`;
-  m += `⚠️ _Orçamento válido por ${emp.validadeDias} dias._\n\n`;
-  m += `📲 ${emp.whatsapp} · ${emp.instagram} · ${emp.cidade}`;
+      // Fallback para computador: baixa o PDF e abre o WhatsApp no número cadastrado
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = fileName;
+      a.click();
 
-  abrirWhats(o.tel, m);
+      if (o.tel) {
+        const num = o.tel.replace(/\D/g, '');
+        if (num.length >= 10) {
+          const msg = `Olá${o.nome ? ', ' + o.nome : ''}! Segue o orçamento *${o.numero}* em PDF da *${emp.nome}*.\nTotal: *${o.total}* | Pagamento: ${o.forma}`;
+          setTimeout(() => {
+            window.location.href = `https://api.whatsapp.com/send?phone=55${num}&text=${encodeURIComponent(msg)}`;
+          }, 700);
+        }
+      }
+    })
+    .catch(err => alert(err.message || 'Erro ao gerar PDF para WhatsApp.'))
+    .finally(() => {
+      btn.disabled = false;
+      spinner.style.display = 'none';
+      btnTxt.textContent = '📱 Enviar Orçamento pelo WhatsApp';
+    });
 }
 
 // ══════════════════════════════════════════════
@@ -1177,6 +1231,7 @@ function salvarOrdem() {
     });
     save(K.products, produtos);
     updateDatalistProdutos();
+  aplicarOrdemAbas();
     renderProdutos();
 
     if (editandoOsId) {
@@ -1293,6 +1348,7 @@ function salvarProduto() {
   }
   save(K.products, produtos);
   updateDatalistProdutos();
+  aplicarOrdemAbas();
   renderProdutos();
   limparProd();
 }
@@ -1320,6 +1376,7 @@ function deletarProd(id) {
   produtos = produtos.filter(x => x.id !== id);
   save(K.products, produtos);
   updateDatalistProdutos();
+  aplicarOrdemAbas();
   renderProdutos();
 }
 
@@ -2009,6 +2066,62 @@ function carregarConfig() {
   document.getElementById('cfg-pix').value        = emp.pix || '';
   document.getElementById('cfg-validade').value   = emp.validadeDias || '7';
   atualizarPreviewConfig();
+  renderOrganizadorAbas();
+}
+
+const ABAS_PADRAO = ['orcamento', 'historico', 'produtos', 'clientes', 'contratos', 'usuarios', 'config'];
+
+function getOrdemAbas() {
+  const saved = load(K.tabsOrder, ABAS_PADRAO);
+  if (!Array.isArray(saved) || !saved.length) return [...ABAS_PADRAO];
+  const valid = saved.filter(id => ABAS_PADRAO.includes(id));
+  ABAS_PADRAO.forEach(id => { if (!valid.includes(id)) valid.push(id); });
+  return valid;
+}
+
+function aplicarOrdemAbas() {
+  const container = document.getElementById('main-tabs');
+  if (!container) return;
+  const ordem = getOrdemAbas();
+  ordem.forEach(id => {
+    const btn = document.getElementById('tab-' + id);
+    if (btn) container.appendChild(btn);
+  });
+}
+
+function renderOrganizadorAbas() {
+  const el = document.getElementById('cfg-tabs-lista');
+  if (!el) return;
+  const ordem = getOrdemAbas();
+  el.innerHTML = ordem.map((id, idx) => {
+    const btn = document.getElementById('tab-' + id);
+    const label = btn ? btn.textContent.trim() : id;
+    return `
+      <div class="cli-card" style="padding:10px 14px;margin-bottom:7px;">
+        <div style="font-size:13.5px;font-weight:700;color:var(--text);">${esc(label)}</div>
+        <div class="cli-btns">
+          <button class="btn btn-sec btn-sm" onclick="moverAba(${idx}, -1)" ${idx === 0 ? 'disabled style="opacity:0.35"' : ''}>⬆️</button>
+          <button class="btn btn-sec btn-sm" onclick="moverAba(${idx}, 1)" ${idx === ordem.length - 1 ? 'disabled style="opacity:0.35"' : ''}>⬇️</button>
+        </div>
+      </div>`;
+  }).join('');
+}
+
+function moverAba(idx, dir) {
+  const ordem = getOrdemAbas();
+  const novoIdx = idx + dir;
+  if (novoIdx < 0 || novoIdx >= ordem.length) return;
+  const [item] = ordem.splice(idx, 1);
+  ordem.splice(novoIdx, 0, item);
+  save(K.tabsOrder, ordem);
+  aplicarOrdemAbas();
+  renderOrganizadorAbas();
+}
+
+function resetarOrdemAbas() {
+  localStorage.removeItem(K.tabsOrder);
+  aplicarOrdemAbas();
+  renderOrganizadorAbas();
 }
 
 function salvarConfig() {
@@ -2083,6 +2196,7 @@ window.addEventListener('DOMContentLoaded', function() {
   }
 
   updateDatalistProdutos();
+  aplicarOrdemAbas();
 
   document.getElementById('itens-lista').innerHTML = '';
   itemId = 0; addItem();
