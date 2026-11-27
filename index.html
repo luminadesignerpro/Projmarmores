@@ -1131,6 +1131,13 @@ function enviarWhatsApp() {
     return;
   }
 
+  const rawTel = (o.tel || '').replace(/\D/g, '');
+  if (!rawTel || rawTel.length < 10) {
+    alert('Informe o WhatsApp/Tel do cliente (ou selecione um cliente cadastrado) para enviar pelo WhatsApp.');
+    return;
+  }
+  const fullNum = (rawTel.startsWith('55') && rawTel.length >= 12) ? rawTel : '55' + rawTel;
+
   const btn = document.getElementById('btn-whats-orc');
   const spinner = document.getElementById('whats-orc-spinner');
   const btnTxt = document.getElementById('whats-orc-btn-text');
@@ -1170,34 +1177,18 @@ function enviarWhatsApp() {
     })
     .then(blob => {
       const fileName = `Orcamento-${(o.numero || '0001').replace('#', '')}.pdf`;
-      const file = new File([blob], fileName, { type: 'application/pdf' });
 
-      if (navigator.share && navigator.canShare && navigator.canShare({ files: [file] })) {
-        return navigator.share({
-          title: `Orçamento ${o.numero} – ${emp.nome}`,
-          text: `Orçamento ${o.numero} - ${o.nome || 'Cliente'} (${o.total})`,
-          files: [file]
-        }).catch(e => {
-          if (e.name !== 'AbortError') console.warn(e);
-        });
-      }
-
-      // Fallback para computador: baixa o PDF e abre o WhatsApp no número cadastrado
+      // Baixa o PDF e abre o WhatsApp diretamente no número cadastrado do cliente
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
       a.download = fileName;
       a.click();
 
-      if (o.tel) {
-        const num = o.tel.replace(/\D/g, '');
-        if (num.length >= 10) {
-          const msg = `Olá${o.nome ? ', ' + o.nome : ''}! Segue o orçamento *${o.numero}* em PDF da *${emp.nome}*.\nTotal: *${o.total}* | Pagamento: ${o.forma}`;
-          setTimeout(() => {
-            window.location.href = `https://api.whatsapp.com/send?phone=55${num}&text=${encodeURIComponent(msg)}`;
-          }, 700);
-        }
-      }
+      const msg = `Olá${o.nome ? ', ' + o.nome : ''}! Segue o orçamento *${o.numero}* em PDF da *${emp.nome}*.\nTotal: *${o.total}* | Pagamento: ${o.forma}`;
+      setTimeout(() => {
+        window.location.href = `https://api.whatsapp.com/send?phone=${fullNum}&text=${encodeURIComponent(msg)}`;
+      }, 700);
     })
     .catch(err => alert(err.message || 'Erro ao gerar PDF para WhatsApp.'))
     .finally(() => {
