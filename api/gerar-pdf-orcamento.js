@@ -1,14 +1,14 @@
 const { PDFDocument, StandardFonts, rgb } = require('pdf-lib');
 
 const BLACK = rgb(0, 0, 0);
-const DARK  = rgb(0.1, 0.1, 0.1);
-const GRAY  = rgb(0.35, 0.35, 0.35);
+const DARK = rgb(0.1, 0.1, 0.1);
+const GRAY = rgb(0.35, 0.35, 0.35);
 const WHITE = rgb(1, 1, 1);
 
 const PAGE_W = 595.28; // A4 pt
 const PAGE_H = 841.89;
 const MARGIN = 28;
-const CW     = PAGE_W - MARGIN * 2; // 539.28
+const CW = PAGE_W - MARGIN * 2; // 539.28
 
 function wrapText(text, font, size, maxWidth) {
   const words = String(text == null ? '' : text).split(/\s+/).filter(Boolean);
@@ -34,19 +34,20 @@ async function gerarPdfOrcamento(dados, fetchLogo) {
   } = dados;
 
   const emp = {
-    nome:         (empresa.nome      || 'PROJMARMORES').toUpperCase(),
-    subtitulo:    (empresa.subtitulo || 'MÁRMORES E GRANITOS E IMPORTADOS').toUpperCase(),
-    endereco:     empresa.endereco   || 'José Rebouças Lins, Nro. 1895',
-    cidade:       empresa.cidade     || 'Itaitinga / CE',
-    whatsapp:     empresa.whatsapp   || '(85) 99451-4804',
-    instagram:    empresa.instagram  || '@projmarmores',
-    pix:          empresa.pix        || '05714829379',
+    nome: (empresa.nome || 'PROJMARMORES').toUpperCase(),
+    subtitulo: (empresa.subtitulo || 'MÁRMORES E GRANITOS E IMPORTADOS').toUpperCase(),
+    endereco: empresa.endereco || 'José Rebouças Lins, Nro. 1895',
+    cidade: empresa.cidade || 'Itaitinga / CE',
+    whatsapp: empresa.whatsapp || '(85) 99451-4804',
+    instagram: empresa.instagram || '@projmarmores',
+    pix: empresa.pix || '05714829379',
+    cnpj: empresa.cnpj || '',
     validadeDias: empresa.validadeDias || '7'
   };
 
   const pdfDoc = await PDFDocument.create();
-  const fontR  = await pdfDoc.embedFont(StandardFonts.Helvetica);
-  const fontB  = await pdfDoc.embedFont(StandardFonts.HelveticaBold);
+  const fontR = await pdfDoc.embedFont(StandardFonts.Helvetica);
+  const fontB = await pdfDoc.embedFont(StandardFonts.HelveticaBold);
 
   let logoImg = null;
   try {
@@ -90,7 +91,7 @@ async function gerarPdfOrcamento(dados, fetchLogo) {
   // ══════════════════════════════════════════════════
   // 1. CABEÇALHO PRINCIPAL (3 colunas com borda preta)
   // ══════════════════════════════════════════════════
-  const hdrH  = 78;
+  const hdrH = 78;
   const col1W = 92;
   const col3W = 158;
   const col2W = CW - col1W - col3W;
@@ -145,6 +146,9 @@ async function gerarPdfOrcamento(dados, fetchLogo) {
   page.drawText(emp.cidade, { x: col2X + 6, y: y - 56, size: 6.8, font: fontR, color: DARK });
   page.drawText(`Telefone(s): ${emp.whatsapp}`, { x: col2X + 6, y: y - 65, size: 6.8, font: fontR, color: DARK });
   page.drawText(`Instagram: ${emp.instagram}   |   Nº ${numero || '#0001'}`, { x: col2X + 6, y: y - 74, size: 6.5, font: fontR, color: DARK });
+  if (emp.cnpj) {
+    page.drawText(`CNPJ: ${emp.cnpj}`, { x: col2X + 6, y: y - 83, size: 6.5, font: fontR, color: DARK });
+  }
 
   // Coluna 3: ORÇAMENTO + Data de Emissão
   const orcSplitY = y - 48;
@@ -254,7 +258,7 @@ async function gerarPdfOrcamento(dados, fetchLogo) {
     let descText = (it.desc || '').toUpperCase();
     const extras = [];
     if (it.alt && it.larg) extras.push(`${it.alt}M X ${it.larg}M (${it.m2 || ''})`);
-    if (it.cor)  extras.push(`COR: ${it.cor.toUpperCase()}`);
+    if (it.cor) extras.push(`COR: ${it.cor.toUpperCase()}`);
     if (it.bizt) extras.push(`LAP.: ${it.bizt.toUpperCase()}`);
     if (extras.length) descText += ` - ${extras.join(' | ')}`;
 
@@ -346,7 +350,7 @@ async function gerarPdfOrcamento(dados, fetchLogo) {
     ['VALOR TOTAL DOCUMENTO', totalDocStr, true]
   ];
   const tColW = CW / totCols.length;
-  const totH  = 22;
+  const totH = 22;
   totCols.forEach(([lbl, val, isBold], idx) => {
     const tx = MARGIN + idx * tColW;
     drawBox(tx, y, tColW, totH, 0.7);
@@ -366,9 +370,9 @@ async function gerarPdfOrcamento(dados, fetchLogo) {
   const condLines = [
     `FORMA DE PAGAMENTO: ${(forma || 'À VISTA').toUpperCase()}`
   ];
-  if (prazo)    condLines.push(`PRAZO DE ENTREGA: ${prazo.toUpperCase()}`);
+  if (prazo) condLines.push(`PRAZO DE ENTREGA: ${prazo.toUpperCase()}`);
   if (garantia) condLines.push(`GARANTIA: ${garantia.toUpperCase()}`);
-  if (obs)      condLines.push(`OBSERVAÇÕES: ${obs.toUpperCase()}`);
+  if (obs) condLines.push(`OBSERVAÇÕES: ${obs.toUpperCase()}`);
   condLines.push(`CHAVE PIX PARA PAGAMENTO: ${emp.pix}`);
 
   const wrappedCond = [];
@@ -395,9 +399,9 @@ module.exports = async (req, res) => {
     const dados = req.body || {};
 
     const fetchLogo = async () => {
-      const host  = req.headers.host;
+      const host = req.headers.host;
       const proto = host && host.includes('localhost') ? 'http' : 'https';
-      const resp  = await fetch(`${proto}://${host}/logo.jpg`);
+      const resp = await fetch(`${proto}://${host}/logo.jpg`);
       if (!resp.ok) return null;
       return Buffer.from(await resp.arrayBuffer());
     };
