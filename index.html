@@ -366,6 +366,7 @@
     <button id="tab-clientes" class="tab" data-tab="clientes" onclick="goTab('clientes')">👤 Clientes</button>
     <button id="tab-contratos" class="tab" data-tab="contratos" onclick="goTab('contratos')">📄 Contratos</button>
     <button id="tab-usuarios" class="tab" data-tab="usuarios" onclick="goTab('usuarios')">👥 Usuários</button>
+    <button id="tab-config" class="tab" data-tab="config" onclick="goTab('config')">⚙️ Configurações</button>
   </div>
 
   <!-- ══════════════════════════════════════════ -->
@@ -626,6 +627,47 @@
     </div>
   </div>
 
+  <!-- ══════════════════════════════════════════ -->
+  <!-- PANEL: CONFIGURAÇÕES DA EMPRESA -->
+  <!-- ══════════════════════════════════════════ -->
+  <div id="panel-config" class="panel">
+    <div class="card">
+      <div class="card-title">⚙️ Dados da Empresa</div>
+      <p style="font-size:12.5px;color:var(--muted);margin-bottom:16px;line-height:1.6;">
+        Essas informações aparecem no cabeçalho do PDF, mensagem do WhatsApp e contratos.
+      </p>
+      <div class="field-row">
+        <div class="field"><label>Nome da Empresa</label><input id="cfg-nome" placeholder="PROJMARMORES" /></div>
+        <div class="field"><label>Subtítulo / Ramo</label><input id="cfg-subtitulo" placeholder="Mármores, Granitos e Importados" /></div>
+      </div>
+      <div class="field-row">
+        <div class="field"><label>Endereço</label><input id="cfg-endereco" placeholder="Rua, número, bairro" /></div>
+        <div class="field"><label>Cidade / UF</label><input id="cfg-cidade" placeholder="Itaitinga - CE" /></div>
+      </div>
+      <div class="field-row">
+        <div class="field"><label>WhatsApp (exibição)</label><input id="cfg-whatsapp" placeholder="(85) 99451-4804" /></div>
+        <div class="field"><label>Número WhatsApp (só dígitos com DDD)</label><input id="cfg-whatsappNum" placeholder="5585994514804" inputmode="numeric" /></div>
+      </div>
+      <div class="field-row">
+        <div class="field"><label>Instagram</label><input id="cfg-instagram" placeholder="@projmarmores" /></div>
+        <div class="field"><label>Chave Pix</label><input id="cfg-pix" placeholder="05714829379" /></div>
+      </div>
+      <div class="field-row">
+        <div class="field"><label>Validade do Orçamento (dias)</label><input id="cfg-validade" placeholder="7" inputmode="numeric" /></div>
+      </div>
+      <div class="actions" style="margin-top:8px;">
+        <button class="btn btn-primary" onclick="salvarConfig()">💾 Salvar Configurações</button>
+        <button class="btn btn-sec" onclick="resetarConfig()">🔄 Restaurar Padrão</button>
+      </div>
+      <div id="cfg-msg"></div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">👁️ Pré-visualização</div>
+      <div id="cfg-preview" style="font-size:13px;color:var(--text2);line-height:1.8;background:var(--surface);border-radius:var(--r-sm);padding:14px;border:1px solid var(--border-s);white-space:pre-wrap;font-family:monospace;"></div>
+    </div>
+  </div>
+
   <footer class="credits">PROJMARMORES · José Rebouças Lins 1895, Jabuti, Itaitinga - CE · (85) 99451-4804 · @projmarmores</footer>
 </div>
 
@@ -660,8 +702,27 @@ const K = {
   clients: 'pjm_clientes',
   orders: 'pjm_ordens',
   nextNum: 'pjm_next_num',
-  products: 'pjm_produtos'
+  products: 'pjm_produtos',
+  empresa: 'pjm_empresa'
 };
+
+// ── DADOS DA EMPRESA (padrão) ──
+const EMPRESA_PADRAO = {
+  nome: 'PROJMARMORES',
+  subtitulo: 'Mármores, Granitos e Importados',
+  endereco: 'José Rebouças Lins 1895, Jabuti',
+  cidade: 'Itaitinga - CE',
+  whatsapp: '(85) 99451-4804',
+  whatsappNum: '5585994514804',
+  instagram: '@projmarmores',
+  pix: '05714829379',
+  validadeDias: '7'
+};
+function getEmpresa() {
+  try { return { ...EMPRESA_PADRAO, ...JSON.parse(localStorage.getItem(K.empresa) || '{}') }; }
+  catch { return EMPRESA_PADRAO; }
+}
+function saveEmpresa(v) { localStorage.setItem(K.empresa, JSON.stringify(v)); }
 function load(k, d=[]) { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } }
 function save(k, v) { localStorage.setItem(k, JSON.stringify(v)); }
 
@@ -713,7 +774,7 @@ function getUser() { try { return JSON.parse(sessionStorage.getItem('pjm_user') 
 //  TABS
 // ══════════════════════════════════════════════
 function goTab(t) {
-  ['orcamento','historico','produtos','clientes','contratos','usuarios'].forEach(p => {
+  ['orcamento','historico','produtos','clientes','contratos','usuarios','config'].forEach(p => {
     const pan = document.getElementById('panel-'+p);
     if (pan) pan.classList.toggle('active', p===t);
     const tab = document.getElementById('tab-'+p);
@@ -724,6 +785,7 @@ function goTab(t) {
   if (t==='clientes')  renderCli();
   if (t==='contratos') { renderHist(); renderSelectContratos(); carregarListaContratos(); }
   if (t==='usuarios')  renderUsuarios();
+  if (t==='config')    carregarConfig();
 }
 
 // ══════════════════════════════════════════════
@@ -990,27 +1052,47 @@ function abrirWhats(tel, msg) {
 
 function enviarWhatsApp() {
   const o = getOrc();
+  const emp = getEmpresa();
   if (!o.tel) { alert('Informe o WhatsApp do cliente.'); return; }
-  let m = '*PROJMARMORES — ALUMÍNIO & VIDRAÇARIA* 🪟\n';
-  m += 'Orçamento / O.S. '+o.numero+'\n';
-  m += '📅 '+o.data+'  |  👤 '+(o.nome||'—')+'\n\n';
-  m += '*Itens / Serviços:*\n';
-  o.itens.forEach(it => {
-    let detalhe = '';
-    if (it.alt && it.larg) detalhe += ' (' + it.alt + 'm × ' + it.larg + 'm = ' + it.m2 + ')';
-    if (it.cor) detalhe += ' · Cor: ' + it.cor;
-    m += '▸ ' + it.qtd + 'x ' + it.desc + detalhe + '\n';
-    m += '   Total item: ' + it.total + '\n';
+
+  // Linha separadora visual
+  const sep = '━━━━━━━━━━━━━━━━━━━━━━━━';
+
+  let m = `🏢 *${emp.nome}*\n`;
+  m += `${emp.subtitulo}\n`;
+  m += `📍 ${emp.endereco} – ${emp.cidade}\n`;
+  m += `📱 ${emp.whatsapp}\n`;
+  m += sep + '\n\n';
+
+  m += `📋 *ORÇAMENTO Nº ${o.numero}*\n`;
+  m += `📅 Data: ${o.data}\n`;
+  m += `👤 Cliente: ${o.nome || '—'}\n`;
+  if (o.tel) m += `📞 Tel: ${o.tel}\n`;
+  if (o.bairro) m += `📍 Local: ${o.bairro}\n`;
+  m += '\n' + sep + '\n\n';
+
+  m += `*📦 DESCRIÇÃO DOS PRODUTOS/SERVIÇOS:*\n\n`;
+  o.itens.forEach((it, i) => {
+    m += `*${String(i+1).padStart(2,'0')}. ${it.desc}*\n`;
+    if (it.cor) m += `   🎨 Cor/Tipo: ${it.cor}\n`;
+    if (it.alt && it.larg) m += `   📐 Dimensões: ${it.alt}m × ${it.larg}m = ${it.m2}\n`;
+    if (it.bizt) m += `   ✂️ Lapidação: ${it.bizt}\n`;
+    m += `   🔢 Qtd: ${it.qtd || '1'}x\n`;
+    m += `   💰 Valor: *${it.total}*\n\n`;
   });
-  if (!o.itens.length) m += '▸ (sem itens)\n';
-  m += '\n*Total do Orçamento: '+o.total+'*\n';
-  m += '💳 Pagamento: '+o.forma+'\n';
-  if (o.prazo) m += '⏳ Prazo: '+o.prazo+'\n';
-  if (o.garantia) m += '🛡️ Garantia: '+o.garantia+'\n';
-  if (o.obs) m += '\n📋 Obs: '+o.obs+'\n';
-  m += '\n💠 *Chave Pix:* 05714829379\n';
-  m += '\n_Orçamento válido por 7 dias_\n';
-  m += '\n📱 (85) 99451-4804 · @projmarmores · Itaitinga - CE';
+  if (!o.itens.length) m += '▸ (sem itens)\n\n';
+
+  m += sep + '\n\n';
+  m += `💰 *VALOR TOTAL: ${o.total}*\n\n`;
+  m += `💳 *Forma de Pagamento:* ${o.forma}\n`;
+  if (o.prazo) m += `⏳ *Prazo de Entrega:* ${o.prazo}\n`;
+  if (o.garantia) m += `🛡️ *Garantia:* ${o.garantia}\n`;
+  if (o.obs) m += `\n📋 *Observações:* ${o.obs}\n`;
+  m += '\n' + sep + '\n\n';
+  m += `💠 *Chave Pix para pagamento:*\n${emp.pix}\n\n`;
+  m += `⚠️ _Orçamento válido por ${emp.validadeDias} dias._\n\n`;
+  m += `📲 ${emp.whatsapp} · ${emp.instagram} · ${emp.cidade}`;
+
   abrirWhats(o.tel, m);
 }
 
@@ -1722,6 +1804,7 @@ function baixarPdfContratoTexto() {
 
 function baixarPdfOrcamento() {
   const o = getOrc();
+  const emp = getEmpresa();
   if (!o.nome && !o.itens.length) { alert('Preencha pelo menos o nome do cliente ou um item antes de gerar o PDF.'); return; }
 
   const btn = document.getElementById('btn-pdf-orc');
@@ -1749,7 +1832,8 @@ function baixarPdfOrcamento() {
       forma: o.forma || '',
       obs: o.obs || '',
       prazo: o.prazo || '',
-      garantia: o.garantia || ''
+      garantia: o.garantia || '',
+      empresa: emp
     })
   })
     .then(async r => {
@@ -1851,6 +1935,70 @@ function renderUsuarios() {
         <button class="btn ${u.ativo?'btn-danger':'btn-gold'} btn-sm" onclick="toggleUsuario(${u.id})">${u.ativo?'✕':'✓'}</button>
       </div>
     </div>`).join('');
+}
+
+// ══════════════════════════════════════════════
+//  CONFIGURAÇÕES DA EMPRESA
+// ══════════════════════════════════════════════
+function carregarConfig() {
+  const emp = getEmpresa();
+  document.getElementById('cfg-nome').value       = emp.nome || '';
+  document.getElementById('cfg-subtitulo').value  = emp.subtitulo || '';
+  document.getElementById('cfg-endereco').value   = emp.endereco || '';
+  document.getElementById('cfg-cidade').value     = emp.cidade || '';
+  document.getElementById('cfg-whatsapp').value   = emp.whatsapp || '';
+  document.getElementById('cfg-whatsappNum').value= emp.whatsappNum || '';
+  document.getElementById('cfg-instagram').value  = emp.instagram || '';
+  document.getElementById('cfg-pix').value        = emp.pix || '';
+  document.getElementById('cfg-validade').value   = emp.validadeDias || '7';
+  atualizarPreviewConfig();
+}
+
+function salvarConfig() {
+  const emp = {
+    nome:        document.getElementById('cfg-nome').value.trim() || EMPRESA_PADRAO.nome,
+    subtitulo:   document.getElementById('cfg-subtitulo').value.trim() || EMPRESA_PADRAO.subtitulo,
+    endereco:    document.getElementById('cfg-endereco').value.trim() || EMPRESA_PADRAO.endereco,
+    cidade:      document.getElementById('cfg-cidade').value.trim() || EMPRESA_PADRAO.cidade,
+    whatsapp:    document.getElementById('cfg-whatsapp').value.trim() || EMPRESA_PADRAO.whatsapp,
+    whatsappNum: document.getElementById('cfg-whatsappNum').value.trim() || EMPRESA_PADRAO.whatsappNum,
+    instagram:   document.getElementById('cfg-instagram').value.trim() || EMPRESA_PADRAO.instagram,
+    pix:         document.getElementById('cfg-pix').value.trim() || EMPRESA_PADRAO.pix,
+    validadeDias:document.getElementById('cfg-validade').value.trim() || '7'
+  };
+  saveEmpresa(emp);
+  showMsg('cfg-msg', '✅ Configurações salvas com sucesso!', true);
+  atualizarPreviewConfig();
+}
+
+function resetarConfig() {
+  if (!confirm('Restaurar todos os dados para o padrão da PROJMARMORES?')) return;
+  localStorage.removeItem(K.empresa);
+  carregarConfig();
+  showMsg('cfg-msg', '🔄 Dados restaurados para o padrão.', true);
+}
+
+function atualizarPreviewConfig() {
+  const emp = {
+    nome:        document.getElementById('cfg-nome')?.value || EMPRESA_PADRAO.nome,
+    subtitulo:   document.getElementById('cfg-subtitulo')?.value || EMPRESA_PADRAO.subtitulo,
+    endereco:    document.getElementById('cfg-endereco')?.value || EMPRESA_PADRAO.endereco,
+    cidade:      document.getElementById('cfg-cidade')?.value || EMPRESA_PADRAO.cidade,
+    whatsapp:    document.getElementById('cfg-whatsapp')?.value || EMPRESA_PADRAO.whatsapp,
+    instagram:   document.getElementById('cfg-instagram')?.value || EMPRESA_PADRAO.instagram,
+    pix:         document.getElementById('cfg-pix')?.value || EMPRESA_PADRAO.pix,
+    validadeDias:document.getElementById('cfg-validade')?.value || '7'
+  };
+  const prev = document.getElementById('cfg-preview');
+  if (prev) {
+    prev.textContent =
+`🏢 ${emp.nome}
+${emp.subtitulo}
+📍 ${emp.endereco} – ${emp.cidade}
+📱 ${emp.whatsapp}  |  ${emp.instagram}
+💠 Chave Pix: ${emp.pix}
+⚠️ Orçamentos válidos por ${emp.validadeDias} dias`;
+  }
 }
 
 // ══════════════════════════════════════════════
