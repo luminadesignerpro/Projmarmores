@@ -1,20 +1,14 @@
 const { PDFDocument, StandardFonts, rgb } = require('pdf-lib');
 
-// ── Cores ──
-const GOLD      = rgb(201/255, 168/255, 76/255);
-const DARK      = rgb(0.08, 0.08, 0.08);
-const GRAY      = rgb(0.45, 0.45, 0.45);
-const LIGHT_GRAY= rgb(0.90, 0.90, 0.90);
-const WHITE     = rgb(1, 1, 1);
-const HEADER_BG = rgb(0.08, 0.08, 0.08);  // cabeçalho tabela escuro
-const ROW_ALT   = rgb(0.97, 0.97, 0.97);  // linha alternada
-const BLACK     = rgb(0, 0, 0);
+const BLACK = rgb(0, 0, 0);
+const DARK  = rgb(0.1, 0.1, 0.1);
+const GRAY  = rgb(0.35, 0.35, 0.35);
+const WHITE = rgb(1, 1, 1);
 
-// ── Página A4 ──
-const PAGE_W = 595.28;
-const PAGE_H  = 841.89;
-const MARGIN  = 36;
-const CW      = PAGE_W - MARGIN * 2;    // 523.28
+const PAGE_W = 595.28; // A4 pt
+const PAGE_H = 841.89;
+const MARGIN = 28;
+const CW     = PAGE_W - MARGIN * 2; // 539.28
 
 function wrapText(text, font, size, maxWidth) {
   const words = String(text == null ? '' : text).split(/\s+/).filter(Boolean);
@@ -39,27 +33,26 @@ async function gerarPdfOrcamento(dados, fetchLogo) {
     itens, total, forma, obs, prazo, garantia, empresa = {}
   } = dados;
 
-  // Dados da empresa (vindos do frontend ou padrão)
   const emp = {
-    nome:        empresa.nome       || 'PROJMARMORES',
-    subtitulo:   empresa.subtitulo  || 'Mármores, Granitos e Importados',
-    endereco:    empresa.endereco   || 'José Rebouças Lins 1895, Jabuti',
-    cidade:      empresa.cidade     || 'Itaitinga - CE',
-    whatsapp:    empresa.whatsapp   || '(85) 99451-4804',
-    instagram:   empresa.instagram  || '@projmarmores',
-    pix:         empresa.pix        || '05714829379',
-    validadeDias:empresa.validadeDias || '7'
+    nome:         (empresa.nome      || 'PROJMARMORES').toUpperCase(),
+    subtitulo:    (empresa.subtitulo || 'MÁRMORES E GRANITOS E IMPORTADOS').toUpperCase(),
+    endereco:     empresa.endereco   || 'José Rebouças Lins, Nro. 1895',
+    cidade:       empresa.cidade     || 'Itaitinga / CE',
+    whatsapp:     empresa.whatsapp   || '(85) 99451-4804',
+    instagram:    empresa.instagram  || '@projmarmores',
+    pix:          empresa.pix        || '05714829379',
+    validadeDias: empresa.validadeDias || '7'
   };
 
-  const pdfDoc     = await PDFDocument.create();
-  const fontR      = await pdfDoc.embedFont(StandardFonts.Helvetica);
-  const fontB      = await pdfDoc.embedFont(StandardFonts.HelveticaBold);
+  const pdfDoc = await PDFDocument.create();
+  const fontR  = await pdfDoc.embedFont(StandardFonts.Helvetica);
+  const fontB  = await pdfDoc.embedFont(StandardFonts.HelveticaBold);
 
   let logoImg = null;
   try {
     const buf = await fetchLogo();
     if (buf) logoImg = await pdfDoc.embedJpg(buf);
-  } catch (_) { /* sem logo */ }
+  } catch (_) { /* segue sem logo */ }
 
   const pages = [];
   let page = pdfDoc.addPage([PAGE_W, PAGE_H]);
@@ -71,294 +64,327 @@ async function gerarPdfOrcamento(dados, fetchLogo) {
     pages.push(page);
     y = PAGE_H - MARGIN;
   }
-  function space(h) { if (y - h < MARGIN + 20) newPage(); }
-
-  // ── Utilitário: celula de texto com quebra ──
-  function cellText(text, x, cellY, w, size, font, color = DARK, align = 'left') {
-    const lines = wrapText(String(text || ''), font, size, w - 4);
-    let ly = cellY;
-    for (const ln of lines) {
-      let tx = x + 2;
-      if (align === 'center') {
-        const tw = font.widthOfTextAtSize(ln, size);
-        tx = x + (w - tw) / 2;
-      } else if (align === 'right') {
-        const tw = font.widthOfTextAtSize(ln, size);
-        tx = x + w - tw - 2;
-      }
-      page.drawText(ln, { x: tx, y: ly - size, size, font, color });
-      ly -= size + 2;
-    }
-    return lines.length;
+  function ensureSpace(h) {
+    if (y - h < MARGIN + 24) newPage();
   }
 
-  // ══════════════════════════════════════
-  // CABEÇALHO (Header com logo + título "ORÇAMENTO" + data)
-  // ══════════════════════════════════════
-  const headerH = 72;
-  page.drawRectangle({ x: MARGIN, y: y - headerH, width: CW, height: headerH, color: WHITE, borderColor: LIGHT_GRAY, borderWidth: 0.5 });
+  function drawBox(x, topY, w, h, borderWidth = 0.8) {
+    page.drawRectangle({
+      x, y: topY - h, width: w, height: h,
+      color: WHITE, borderColor: BLACK, borderWidth
+    });
+  }
 
-  // Logo
-  const LOGO_SZ = 56;
+  function drawLabeledBox(x, topY, w, h, label, value = '', valueBold = false, valueSize = 8) {
+    drawBox(x, topY, w, h, 0.7);
+    page.drawText(label, { x: x + 3, y: topY - 7, size: 5.2, font: fontR, color: DARK });
+    if (value) {
+      const f = valueBold ? fontB : fontR;
+      const lines = wrapText(String(value), f, valueSize, w - 6);
+      page.drawText(lines[0], { x: x + 3, y: topY - h + 4, size: valueSize, font: f, color: BLACK });
+    }
+  }
+
+  const hojeStr = dataStr || new Date().toLocaleDateString('pt-BR');
+
+  // ══════════════════════════════════════════════════
+  // 1. CABEÇALHO PRINCIPAL (3 colunas com borda preta)
+  // ══════════════════════════════════════════════════
+  const hdrH  = 78;
+  const col1W = 92;
+  const col3W = 158;
+  const col2W = CW - col1W - col3W;
+
+  const col1X = MARGIN;
+  const col2X = MARGIN + col1W;
+  const col3X = col2X + col2W;
+
+  // Caixa externa e divisórias
+  drawBox(col1X, y, col1W, hdrH, 0.9);
+  drawBox(col2X, y, col2W, hdrH, 0.9);
+  drawBox(col3X, y, col3W, hdrH, 0.9);
+
+  // Logo na Coluna 1
   if (logoImg) {
+    const pad = 6;
+    const maxW = col1W - pad * 2;
+    const maxH = hdrH - pad * 2;
     const dims = logoImg.scale(1);
     const ratio = dims.width / dims.height;
-    const lw = LOGO_SZ * Math.min(ratio, 1);
-    const lh = LOGO_SZ / Math.max(ratio, 1);
-    page.drawImage(logoImg, { x: MARGIN + 6, y: y - headerH + (headerH - lh) / 2, width: lw, height: lh });
-  }
-
-  // Bloco empresa (centro-esquerda)
-  const empX = logoImg ? MARGIN + LOGO_SZ + 14 : MARGIN + 8;
-  const empMaxW = CW * 0.52;
-  page.drawText(emp.nome, { x: empX, y: y - 16, size: 13, font: fontB, color: DARK });
-  page.drawText(emp.subtitulo, { x: empX, y: y - 29, size: 8, font: fontR, color: GRAY });
-  page.drawText(`RUA: ${emp.endereco}`, { x: empX, y: y - 40, size: 7.5, font: fontR, color: GRAY });
-  page.drawText(`${emp.cidade}`, { x: empX, y: y - 50, size: 7.5, font: fontR, color: GRAY });
-  page.drawText(`Fone: ${emp.whatsapp}  |  Insta: ${emp.instagram}`, { x: empX, y: y - 60, size: 7.5, font: fontR, color: GRAY });
-
-  // Bloco "ORÇAMENTO" (direita)
-  const orcBlock = MARGIN + CW * 0.72;
-  const orcW     = CW * 0.28;
-  page.drawRectangle({ x: orcBlock, y: y - headerH + 1, width: orcW - 1, height: headerH - 2, color: HEADER_BG });
-  page.drawText('ORÇAMENTO', { x: orcBlock + 10, y: y - 20, size: 14, font: fontB, color: GOLD });
-  const dataLabel = `Data de Emissão:`;
-  const dataVal   = dataStr || new Date().toLocaleDateString('pt-BR');
-  page.drawText(dataLabel,  { x: orcBlock + 6, y: y - 36, size: 7.5, font: fontR, color: LIGHT_GRAY });
-  page.drawText(dataVal,    { x: orcBlock + 6, y: y - 47, size: 8,   font: fontB, color: WHITE });
-  const validLabel = `Data Prev. Validade:`;
-  page.drawText(validLabel, { x: orcBlock + 6, y: y - 60, size: 7.5, font: fontR, color: LIGHT_GRAY });
-  page.drawText(dataVal,    { x: orcBlock + 6, y: y - 71, size: 8,   font: fontB, color: WHITE });
-
-  y -= headerH + 6;
-
-  // ══════════════════════════════════════
-  // BLOCO CEDENTE / CLIENTE
-  // ══════════════════════════════════════
-  function drawInfoBlock(label, leftRows, rightRows) {
-    const BH = 14;
-    const rows = Math.max(leftRows.length, rightRows.length);
-    const bh = rows * BH + 20;
-    space(bh + 10);
-
-    // Título do bloco (faixa dourada)
-    page.drawRectangle({ x: MARGIN, y: y - 14, width: CW, height: 14, color: GOLD });
-    page.drawText(label, { x: MARGIN + 5, y: y - 11, size: 8, font: fontB, color: WHITE });
-    y -= 14;
-
-    // Fundo branco
-    page.drawRectangle({ x: MARGIN, y: y - bh, width: CW, height: bh, color: WHITE, borderColor: LIGHT_GRAY, borderWidth: 0.5 });
-
-    const colW = CW / 2;
-    let ry = y - 12;
-    const maxR = Math.max(leftRows.length, rightRows.length);
-    for (let i = 0; i < maxR; i++) {
-      // coluna esquerda
-      if (leftRows[i]) {
-        const [lbl, val] = leftRows[i];
-        page.drawText(lbl, { x: MARGIN + 4, y: ry, size: 7, font: fontB, color: GRAY });
-        page.drawText(val || '', { x: MARGIN + 4 + fontB.widthOfTextAtSize(lbl, 7) + 3, y: ry, size: 7.5, font: fontR, color: DARK });
-      }
-      // coluna direita
-      if (rightRows[i]) {
-        const [lbl, val] = rightRows[i];
-        page.drawText(lbl, { x: MARGIN + colW + 4, y: ry, size: 7, font: fontB, color: GRAY });
-        page.drawText(val || '', { x: MARGIN + colW + 4 + fontB.widthOfTextAtSize(lbl, 7) + 3, y: ry, size: 7.5, font: fontR, color: DARK });
-      }
-      ry -= BH;
+    let lw = maxW;
+    let lh = lw / ratio;
+    if (lh > maxH) {
+      lh = maxH;
+      lw = lh * ratio;
     }
-    y -= bh + 4;
+    page.drawImage(logoImg, {
+      x: col1X + (col1W - lw) / 2,
+      y: y - hdrH + (hdrH - lh) / 2,
+      width: lw,
+      height: lh
+    });
   }
 
-  // Cedente (empresa)
-  drawInfoBlock('CEDENTE', [
-    ['RAZÃO SOCIAL:', emp.nome],
-    ['ENDEREÇO:', emp.endereco],
-    ['MUNICÍPIO:', emp.cidade],
-  ], [
-    ['TELEFONE 1:', emp.whatsapp],
-    ['BAIRRO/DISTRITO:', 'Jabuti'],
-    ['EMAIL:', `Insta: ${emp.instagram}`],
-  ]);
+  // Dados da Empresa na Coluna 2
+  const empTitleW = fontB.widthOfTextAtSize(emp.nome, 10.5);
+  page.drawText(emp.nome, {
+    x: col2X + Math.max(4, (col2W - empTitleW) / 2),
+    y: y - 13, size: 10.5, font: fontB, color: BLACK
+  });
+  const subLines = wrapText(emp.subtitulo, fontB, 8, col2W - 10);
+  let sy = y - 24;
+  for (const sl of subLines.slice(0, 2)) {
+    const sw = fontB.widthOfTextAtSize(sl, 8);
+    page.drawText(sl, {
+      x: col2X + Math.max(4, (col2W - sw) / 2),
+      y: sy, size: 8, font: fontB, color: BLACK
+    });
+    sy -= 10;
+  }
+  page.drawText(`RUA: ${emp.endereco}`, { x: col2X + 6, y: y - 47, size: 6.8, font: fontR, color: DARK });
+  page.drawText(emp.cidade, { x: col2X + 6, y: y - 56, size: 6.8, font: fontR, color: DARK });
+  page.drawText(`Telefone(s): ${emp.whatsapp}`, { x: col2X + 6, y: y - 65, size: 6.8, font: fontR, color: DARK });
+  page.drawText(`Instagram: ${emp.instagram}   |   Nº ${numero || '#0001'}`, { x: col2X + 6, y: y - 74, size: 6.5, font: fontR, color: DARK });
 
-  // Sacado (cliente)
-  const endStr = endereco || (bairro ? bairro : '');
-  drawInfoBlock('SACADO (CLIENTE)', [
-    ['NOME:', nome || 'Não informado'],
-    ['ENDEREÇO:', endStr || 'Não informado'],
-    ['MUNICÍPIO:', bairro || ''],
-  ], [
-    ['CPF/CNPJ:', cnpj || ''],
-    ['TELEFONE 1:', tel || ''],
-    ['RESPONSÁVEL:', resp || ''],
-  ]);
+  // Coluna 3: ORÇAMENTO + Data de Emissão
+  const orcSplitY = y - 48;
+  page.drawLine({ start: { x: col3X, y: orcSplitY }, end: { x: col3X + col3W, y: orcSplitY }, thickness: 0.8, color: BLACK });
+  const orcTxt = 'ORÇAMENTO';
+  const orcW = fontB.widthOfTextAtSize(orcTxt, 14);
+  page.drawText(orcTxt, { x: col3X + (col3W - orcW) / 2, y: y - 28, size: 14, font: fontB, color: BLACK });
 
-  y -= 4;
+  page.drawText('Data de Emissão', { x: col3X + 4, y: orcSplitY - 8, size: 5.8, font: fontR, color: DARK });
+  const dtW = fontB.widthOfTextAtSize(hojeStr, 9);
+  page.drawText(hojeStr, { x: col3X + col3W - dtW - 6, y: y - hdrH + 6, size: 9, font: fontB, color: BLACK });
 
-  // ══════════════════════════════════════
-  // TABELA DE ITENS
-  // ══════════════════════════════════════
-  const COL = {
-    qtd:   { x: MARGIN,       w: 30,  align: 'center' },
-    desc:  { x: MARGIN + 30,  w: 270, align: 'left'   },
-    total: { x: MARGIN + 300, w: CW - 300, align: 'right' }
-  };
+  y -= hdrH;
 
-  // Cabeçalho da tabela
-  const TH = 16;
-  space(TH + 4);
-  page.drawRectangle({ x: MARGIN, y: y - TH, width: CW, height: TH, color: HEADER_BG });
-  page.drawText('QUAL', { x: COL.qtd.x + 4,  y: y - TH + 4, size: 7.5, font: fontB, color: WHITE });
-  page.drawText('DESCRIÇÃO  PRODUTOS/SERVIÇOS', { x: COL.desc.x + 4, y: y - TH + 4, size: 7.5, font: fontB, color: WHITE });
-  page.drawText('VALOR TOTAL', { x: COL.total.x + COL.total.w - fontB.widthOfTextAtSize('VALOR TOTAL', 7.5) - 4, y: y - TH + 4, size: 7.5, font: fontB, color: WHITE });
-  y -= TH;
+  // Sub-linha abaixo do cabeçalho (Vendedor / Tel / Data Impressão / Previsão)
+  const subH = 20;
+  const vW1 = 150;
+  const vW2 = 135;
+  const vW3 = 120;
+  const vW4 = CW - vW1 - vW2 - vW3;
+  drawLabeledBox(MARGIN, y, vW1, subH, 'VENDEDOR', resp || emp.nome, false, 7.5);
+  drawLabeledBox(MARGIN + vW1, y, vW2, subH, 'TELEFONE', emp.whatsapp, false, 7.5);
+  drawLabeledBox(MARGIN + vW1 + vW2, y, vW3, subH, 'DATA IMPRESSÃO', hojeStr, false, 7.5);
+  drawLabeledBox(MARGIN + vW1 + vW2 + vW3, y, vW4, subH, 'DATA PREVISÃO INSTALAÇÃO', prazo || '', false, 7.5);
+  y -= subH + 8;
 
-  // Separador vertical entre colunas no cabeçalho (decorativo)
+  // ══════════════════════════════════════════════════
+  // 2. DADOS DO CLIENTE
+  // ══════════════════════════════════════════════════
+  page.drawText('DADOS DO CLIENTE', { x: MARGIN + 2, y: y + 2, size: 5.8, font: fontB, color: DARK });
+  const rH = 21;
+  // Linha 1
+  const c1 = 310;
+  const c2 = 125;
+  const c3 = CW - c1 - c2;
+  drawLabeledBox(MARGIN, y, c1, rH, 'NOME / RAZÃO SOCIAL', (nome || 'NÃO INFORMADO').toUpperCase(), true, 8.5);
+  drawLabeledBox(MARGIN + c1, y, c2, rH, 'CNPJ/CPF', cnpj || '', false, 8);
+  drawLabeledBox(MARGIN + c1 + c2, y, c3, rH, 'INSC. ESTADUAL / RG', '', false, 8);
+  y -= rH;
+
+  // Linha 2
+  const e1 = 290;
+  const e2 = 145;
+  const e3 = CW - e1 - e2;
+  drawLabeledBox(MARGIN, y, e1, rH, 'ENDEREÇO', (endereco || '').toUpperCase(), false, 7.8);
+  drawLabeledBox(MARGIN + e1, y, e2, rH, 'BAIRRO/DISTRITO', (bairro || '').toUpperCase(), false, 7.8);
+  drawLabeledBox(MARGIN + e1 + e2, y, e3, rH, 'CEP', '', false, 7.8);
+  y -= rH;
+
+  // Linha 3
+  const m1 = 155;
+  const m2 = 40;
+  const m3 = 110;
+  const m4 = 110;
+  const m5 = CW - m1 - m2 - m3 - m4;
+  drawLabeledBox(MARGIN, y, m1, rH, 'MUNICÍPIO', (bairro || '').toUpperCase(), false, 7.5);
+  drawLabeledBox(MARGIN + m1, y, m2, rH, 'UF', 'CE', false, 7.5);
+  drawLabeledBox(MARGIN + m1 + m2, y, m3, rH, 'TELEFONE 1', tel || '', false, 7.5);
+  drawLabeledBox(MARGIN + m1 + m2 + m3, y, m4, rH, 'TELEFONE 2', '', false, 7.5);
+  drawLabeledBox(MARGIN + m1 + m2 + m3 + m4, y, m5, rH, 'EMAIL', '', false, 7.5);
+  y -= rH + 9;
+
+  // ══════════════════════════════════════════════════
+  // 3. DADOS DA OBRA
+  // ══════════════════════════════════════════════════
+  page.drawText('DADOS DA OBRA', { x: MARGIN + 2, y: y + 2, size: 5.8, font: fontB, color: DARK });
+  drawLabeledBox(MARGIN, y, e1, rH, 'ENDEREÇO', (endereco || '').toUpperCase(), false, 7.8);
+  drawLabeledBox(MARGIN + e1, y, e2, rH, 'BAIRRO/DISTRITO', (bairro || '').toUpperCase(), false, 7.8);
+  drawLabeledBox(MARGIN + e1 + e2, y, e3, rH, 'CEP', '', false, 7.8);
+  y -= rH;
+
+  const o1 = 155;
+  const o2 = 40;
+  const o3 = 185;
+  const o4 = CW - o1 - o2 - o3;
+  drawLabeledBox(MARGIN, y, o1, rH, 'MUNICÍPIO', (bairro || '').toUpperCase(), false, 7.5);
+  drawLabeledBox(MARGIN + o1, y, o2, rH, 'UF', 'CE', false, 7.5);
+  drawLabeledBox(MARGIN + o1 + o2, y, o3, rH, 'CONTATO', (resp || nome || '').toUpperCase(), false, 7.5);
+  drawLabeledBox(MARGIN + o1 + o2 + o3, y, o4, rH, 'TELEFONE 1', tel || '', false, 7.5);
+  y -= rH + 14;
+
+  // ══════════════════════════════════════════════════
+  // 4. TABELA DE ITENS (Quant | DESCRIÇÃO PRODUTOS/SERVIÇOS | VALORTOTAL)
+  // ══════════════════════════════════════════════════
+  const qW = 36;
+  const vW = 104;
+  const dW = CW - qW - vW;
+
+  const thH = 16;
+  ensureSpace(thH + 20);
+  drawBox(MARGIN, y, qW, thH, 0.9);
+  drawBox(MARGIN + qW, y, dW, thH, 0.9);
+  drawBox(MARGIN + qW + dW, y, vW, thH, 0.9);
+
+  const qLbl = 'Quant';
+  page.drawText(qLbl, { x: MARGIN + (qW - fontB.widthOfTextAtSize(qLbl, 8)) / 2, y: y - 11, size: 8, font: fontB, color: BLACK });
+  const dLbl = 'DESCRIÇÃO PRODUTOS/SERVIÇOS';
+  page.drawText(dLbl, { x: MARGIN + qW + (dW - fontB.widthOfTextAtSize(dLbl, 8.5)) / 2, y: y - 11, size: 8.5, font: fontB, color: BLACK });
+  const vLbl = 'VALORTOTAL';
+  page.drawText(vLbl, { x: MARGIN + qW + dW + (vW - fontB.widthOfTextAtSize(vLbl, 8.5)) / 2, y: y - 11, size: 8.5, font: fontB, color: BLACK });
+  y -= thH;
+
   const itensList = Array.isArray(itens) && itens.length ? itens : [];
-  let subtotal = 0;
+  let subtotalNum = 0;
 
-  itensList.forEach((it, idx) => {
-    // Texto da descrição (com dimensões e detalhes)
-    let descText = it.desc || '';
-    const details = [];
-    if (it.alt && it.larg) details.push(`${it.alt}m × ${it.larg}m = ${it.m2}`);
-    if (it.cor)  details.push(`Cor: ${it.cor}`);
-    if (it.bizt) details.push(`Lapidação: ${it.bizt}`);
-    if (details.length) descText += `  [${details.join(' | ')}]`;
+  itensList.forEach(it => {
+    let descText = (it.desc || '').toUpperCase();
+    const extras = [];
+    if (it.alt && it.larg) extras.push(`${it.alt}M X ${it.larg}M (${it.m2 || ''})`);
+    if (it.cor)  extras.push(`COR: ${it.cor.toUpperCase()}`);
+    if (it.bizt) extras.push(`LAP.: ${it.bizt.toUpperCase()}`);
+    if (extras.length) descText += ` - ${extras.join(' | ')}`;
 
-    const descLines = wrapText(descText, fontR, 8, COL.desc.w - 6);
-    const rowH = Math.max(14, descLines.length * 11 + 4);
+    const lines = wrapText(descText, fontR, 8, dW - 8);
+    const rowH = Math.max(14, lines.length * 10.5 + 4);
 
-    space(rowH + 2);
-    const rowBg = idx % 2 === 0 ? WHITE : ROW_ALT;
-    page.drawRectangle({ x: MARGIN, y: y - rowH, width: CW, height: rowH, color: rowBg, borderColor: LIGHT_GRAY, borderWidth: 0.3 });
+    ensureSpace(rowH + 4);
+    drawBox(MARGIN, y, qW, rowH, 0.7);
+    drawBox(MARGIN + qW, y, dW, rowH, 0.7);
+    drawBox(MARGIN + qW + dW, y, vW, rowH, 0.7);
 
-    // QTD
-    const qtdStr = String(it.qtd || '01').padStart(2, '0');
-    const qtdW = fontB.widthOfTextAtSize(qtdStr, 8.5);
-    page.drawText(qtdStr, { x: COL.qtd.x + (COL.qtd.w - qtdW) / 2, y: y - rowH / 2 - 3, size: 8.5, font: fontB, color: DARK });
+    const qtdStr = String(it.qtd || '1').padStart(2, '0');
+    page.drawText(qtdStr, {
+      x: MARGIN + (qW - fontR.widthOfTextAtSize(qtdStr, 8)) / 2,
+      y: y - rowH / 2 - 3, size: 8, font: fontR, color: BLACK
+    });
 
-    // DESCRIÇÃO (multi-linha)
-    let ly = y - 8;
-    for (const ln of descLines) {
-      page.drawText(ln, { x: COL.desc.x + 4, y: ly, size: 8, font: fontR, color: DARK });
-      ly -= 11;
+    let ly = y - 10;
+    for (const ln of lines) {
+      page.drawText(ln, { x: MARGIN + qW + 4, y: ly, size: 8, font: fontR, color: BLACK });
+      ly -= 10.5;
     }
 
-    // VALOR TOTAL (alinhado à direita)
     const totalStr = it.total || 'R$ 0,00';
-    const tW = fontB.widthOfTextAtSize(totalStr, 8.5);
-    page.drawText(totalStr, { x: COL.total.x + COL.total.w - tW - 4, y: y - rowH / 2 - 3, size: 8.5, font: fontB, color: DARK });
+    page.drawText(totalStr, {
+      x: MARGIN + qW + dW + vW - fontR.widthOfTextAtSize(totalStr, 8) - 5,
+      y: y - rowH / 2 - 3, size: 8, font: fontR, color: BLACK
+    });
 
-    // Separador vertical
-    page.drawLine({ start: { x: COL.desc.x, y: y }, end: { x: COL.desc.x, y: y - rowH }, thickness: 0.4, color: LIGHT_GRAY });
-    page.drawLine({ start: { x: COL.total.x, y: y }, end: { x: COL.total.x, y: y - rowH }, thickness: 0.4, color: LIGHT_GRAY });
-
-    // Acumula subtotal
-    const rawTotal = parseFloat((it.total || '0').replace('R$','').replace(/\./g,'').replace(',','.').trim()) || 0;
-    subtotal += rawTotal;
-
+    const rawVal = parseFloat(String(totalStr).replace('R$', '').replace(/\./g, '').replace(',', '.').trim()) || 0;
+    subtotalNum += rawVal;
     y -= rowH;
   });
 
   if (!itensList.length) {
-    space(14);
-    page.drawRectangle({ x: MARGIN, y: y - 14, width: CW, height: 14, color: ROW_ALT, borderColor: LIGHT_GRAY, borderWidth: 0.3 });
-    page.drawText('(Nenhum item especificado)', { x: MARGIN + 4, y: y - 10, size: 8, font: fontR, color: GRAY });
-    y -= 14;
+    const rowH = 16;
+    drawBox(MARGIN, y, qW, rowH, 0.7);
+    drawBox(MARGIN + qW, y, dW, rowH, 0.7);
+    drawBox(MARGIN + qW + dW, y, vW, rowH, 0.7);
+    page.drawText('(NENHUM ITEM ESPECIFICADO)', { x: MARGIN + qW + 4, y: y - 11, size: 8, font: fontR, color: GRAY });
+    y -= rowH;
   }
 
-  // Linha de MATERIAL / agrupador (opcional, apenas se obs existir)
-  if (obs) {
-    space(14);
-    page.drawRectangle({ x: MARGIN, y: y - 14, width: CW, height: 14, color: rgb(0.95,0.95,0.95), borderColor: LIGHT_GRAY, borderWidth: 0.3 });
-    page.drawText(obs, { x: MARGIN + 4, y: y - 10, size: 7.5, font: fontB, color: DARK });
-    y -= 14;
+  // Linha em branco de respiro antes do subtotal (igual à imagem 1)
+  const emptyH = 14;
+  drawBox(MARGIN, y, qW, emptyH, 0.7);
+  drawBox(MARGIN + qW, y, dW, emptyH, 0.7);
+  drawBox(MARGIN + qW + dW, y, vW, emptyH, 0.7);
+  y -= emptyH;
+
+  // Linha SUBTOTAL
+  const subRowH = 26;
+  ensureSpace(subRowH + 10);
+  drawBox(MARGIN, y, qW + dW, subRowH, 0.8);
+  drawBox(MARGIN + qW + dW, y, vW, subRowH, 0.8);
+
+  const subLbl = 'SUBTOTAL';
+  page.drawText(subLbl, {
+    x: MARGIN + qW + dW - fontB.widthOfTextAtSize(subLbl, 6.5) - 6,
+    y: y - 10, size: 6.5, font: fontB, color: DARK
+  });
+  const totalDocStr = total || `R$ ${subtotalNum.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  page.drawText(totalDocStr, {
+    x: MARGIN + qW + dW + vW - fontB.widthOfTextAtSize(totalDocStr, 9.5) - 6,
+    y: y - 12, size: 9.5, font: fontB, color: BLACK
+  });
+
+  // Se houver material/observação curta destacada
+  const coresResumo = [...new Set(itensList.map(i => i.cor).filter(Boolean))].join(', ');
+  if (coresResumo) {
+    page.drawText(`MATERIAL ${coresResumo.toUpperCase()}`, {
+      x: MARGIN + 4, y: y - 20, size: 8.5, font: fontB, color: BLACK
+    });
   }
 
-  y -= 4;
+  y -= subRowH + 12;
 
-  // ── Faixa de subtotal / totais ──
-  const totais = [
-    ['TOTAL TOTAL PRODUTOS', ''],
-    ['TOTAL SERVIÇOS', ''],
-    ['VALOR FRETE', '0,0'],
-    ['DESCONTO', '0,0'],
-    ['OUTRAS DESPESAS', '0,0'],
-    ['VALOR TOTAL DO DOCUMENTO', total || `R$ ${subtotal.toLocaleString('pt-BR',{minimumFractionDigits:2})}`],
+  // ══════════════════════════════════════════════════
+  // 5. TOTAL DOCUMENTO
+  // ══════════════════════════════════════════════════
+  ensureSpace(34);
+  page.drawText('TOTAL DOCUMENTO', { x: MARGIN + 2, y: y + 2, size: 5.5, font: fontB, color: DARK });
+  const totCols = [
+    ['VALOR TOTAL PRODUTOS', totalDocStr, false],
+    ['TOTAL SERVIÇOS', '0,0', false],
+    ['VALOR FRETE', '0,0', false],
+    ['DESCONTO', '0,0', false],
+    ['OUTRAS DESPESAS', '0,0', false],
+    ['VALOR TOTAL DOCUMENTO', totalDocStr, true]
   ];
-  const TFH = 11;
-  const totW = CW / totais.length;
-  space(TFH + 4);
-  page.drawRectangle({ x: MARGIN, y: y - TFH, width: CW, height: TFH, color: LIGHT_GRAY, borderColor: LIGHT_GRAY, borderWidth: 0.3 });
-  totais.forEach((t, i) => {
-    const tx = MARGIN + i * totW;
-    page.drawText(t[0], { x: tx + 2, y: y - 7, size: 5.5, font: fontB, color: GRAY });
-    if (i > 0) page.drawLine({ start: { x: tx, y }, end: { x: tx, y: y - TFH }, thickness: 0.3, color: LIGHT_GRAY });
+  const tColW = CW / totCols.length;
+  const totH  = 22;
+  totCols.forEach(([lbl, val, isBold], idx) => {
+    const tx = MARGIN + idx * tColW;
+    drawBox(tx, y, tColW, totH, 0.7);
+    page.drawText(lbl, { x: tx + 3, y: y - 7, size: 4.8, font: fontR, color: DARK });
+    const f = isBold ? fontB : fontR;
+    const sz = isBold ? 8.5 : 7.5;
+    page.drawText(val, {
+      x: tx + tColW - f.widthOfTextAtSize(val, sz) - 4,
+      y: y - totH + 5, size: sz, font: f, color: BLACK
+    });
   });
-  y -= TFH;
+  y -= totH + 8;
 
-  page.drawRectangle({ x: MARGIN, y: y - TFH - 2, width: CW, height: TFH + 2, color: WHITE, borderColor: LIGHT_GRAY, borderWidth: 0.3 });
-  totais.forEach((t, i) => {
-    const tx = MARGIN + i * totW;
-    const isLast = i === totais.length - 1;
-    page.drawText(t[1], { x: tx + 2, y: y - 9, size: isLast ? 7.5 : 7, font: isLast ? fontB : fontR, color: isLast ? DARK : GRAY });
-  });
-  y -= TFH + 2 + 8;
-
-  // ══════════════════════════════════════
-  // VALORES E CONDIÇÕES
-  // ══════════════════════════════════════
-  space(70);
-  const condH = 14;
-  page.drawRectangle({ x: MARGIN, y: y - condH, width: CW, height: condH, color: GOLD });
-  page.drawText('VALORES E CONDIÇÕES', { x: MARGIN + 5, y: y - 10, size: 8, font: fontB, color: WHITE });
-  y -= condH;
-
+  // ══════════════════════════════════════════════════
+  // 6. VALORES E CONDIÇÕES
+  // ══════════════════════════════════════════════════
   const condLines = [
-    `FORMA DE PAGAMENTO: ${forma || 'À vista'}`,
+    `FORMA DE PAGAMENTO: ${(forma || 'À VISTA').toUpperCase()}`
   ];
-  if (prazo)    condLines.push(`PRAZO DE ENTREGA: ${prazo}`);
-  if (garantia) condLines.push(`GARANTIA: ${garantia}`);
+  if (prazo)    condLines.push(`PRAZO DE ENTREGA: ${prazo.toUpperCase()}`);
+  if (garantia) condLines.push(`GARANTIA: ${garantia.toUpperCase()}`);
+  if (obs)      condLines.push(`OBSERVAÇÕES: ${obs.toUpperCase()}`);
   condLines.push(`CHAVE PIX PARA PAGAMENTO: ${emp.pix}`);
 
-  const condBlockH = condLines.length * 13 + 10;
-  page.drawRectangle({ x: MARGIN, y: y - condBlockH, width: CW, height: condBlockH, color: WHITE, borderColor: LIGHT_GRAY, borderWidth: 0.5 });
-  let cy = y - 11;
-  for (const ln of condLines) {
-    page.drawText(ln, { x: MARGIN + 6, y: cy, size: 8, font: fontR, color: DARK });
-    cy -= 13;
+  const wrappedCond = [];
+  for (const cl of condLines) {
+    wrappedCond.push(...wrapText(cl, fontR, 8, CW - 14));
   }
-  y -= condBlockH + 8;
+  const condBoxH = 22 + wrappedCond.length * 11 + 8;
+  ensureSpace(condBoxH + 10);
 
-  // ══════════════════════════════════════
-  // ASSINATURA
-  // ══════════════════════════════════════
-  space(60);
-  y -= 30;
-  const sigCW = 200;
-  const sigX  = (PAGE_W - sigCW) / 2;
-  page.drawLine({ start: { x: sigX, y }, end: { x: sigX + sigCW, y }, thickness: 0.8, color: DARK });
-  y -= 14;
-  const nameStr = (nome || 'CLIENTE').toUpperCase();
-  const nw = fontB.widthOfTextAtSize(nameStr, 9);
-  page.drawText(nameStr, { x: sigX + (sigCW - nw) / 2, y, size: 9, font: fontB, color: DARK });
-  y -= 12;
-  const ag = 'DE ACORDO';
-  const aw = fontR.widthOfTextAtSize(ag, 8);
-  page.drawText(ag, { x: sigX + (sigCW - aw) / 2, y, size: 8, font: fontR, color: GRAY });
-
-  // ══════════════════════════════════════
-  // RODAPÉ EM TODAS AS PÁGINAS
-  // ══════════════════════════════════════
-  const footerText = `${emp.nome} · ${emp.endereco} · ${emp.cidade} · ${emp.whatsapp} · ${emp.instagram}`;
-  pages.forEach((p, i) => {
-    const fw = fontR.widthOfTextAtSize(footerText, 7);
-    p.drawText(footerText, { x: (PAGE_W - fw) / 2, y: 22, size: 7, font: fontR, color: GRAY });
-    const pg = `Página ${i + 1} de ${pages.length}`;
-    const pw = fontR.widthOfTextAtSize(pg, 7);
-    p.drawText(pg, { x: PAGE_W - MARGIN - pw, y: 22, size: 7, font: fontR, color: GRAY });
-  });
+  drawBox(MARGIN, y, CW, condBoxH, 0.7);
+  page.drawText('VALORES E CONDIÇÕES', { x: MARGIN + 6, y: y - 12, size: 8.5, font: fontR, color: DARK });
+  let cy = y - 28;
+  for (const ln of wrappedCond) {
+    page.drawText(ln, { x: MARGIN + 6, y: cy, size: 8, font: fontR, color: BLACK });
+    cy -= 11;
+  }
 
   return pdfDoc.save();
 }
