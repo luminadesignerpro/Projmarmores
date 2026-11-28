@@ -91,7 +91,7 @@ async function gerarPdfOrcamento(dados, fetchLogo) {
   // ══════════════════════════════════════════════════
   // 1. CABEÇALHO PRINCIPAL (3 colunas com borda preta)
   // ══════════════════════════════════════════════════
-  const hdrH = 78;
+  const hdrH = 86;
   const col1W = 92;
   const col3W = 158;
   const col2W = CW - col1W - col3W;
@@ -147,7 +147,7 @@ async function gerarPdfOrcamento(dados, fetchLogo) {
   page.drawText(`Telefone(s): ${emp.whatsapp}`, { x: col2X + 6, y: y - 65, size: 6.8, font: fontR, color: DARK });
   page.drawText(`Instagram: ${emp.instagram}   |   Nº ${numero || '#0001'}`, { x: col2X + 6, y: y - 74, size: 6.5, font: fontR, color: DARK });
   if (emp.cnpj) {
-    page.drawText(`CNPJ: ${emp.cnpj}`, { x: col2X + 6, y: y - 83, size: 6.5, font: fontR, color: DARK });
+    page.drawText(`CNPJ: ${emp.cnpj}`, { x: col2X + 6, y: y - 82, size: 6.5, font: fontR, color: DARK });
   }
 
   // Coluna 3: ORÇAMENTO + Data de Emissão

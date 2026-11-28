@@ -1149,6 +1149,57 @@ function enviarOrcamentoAssinaturaWhats() {
 
   const texto = montarTextoContrato(o);
 
+  // Monta payload compacto (TextEncoder para UTF-8 correto, sem objeto empresa completo)
+  const endCliente2 = [o.end, o.num, o.apto, o.bairro].filter(Boolean).join(', ');
+  const payloadAss = {
+    n: o.numero,
+    c: o.nome || '',
+    cp: o.cnpj || '',
+    t: o.tel || '',
+    e: endCliente2,
+    r: o.resp || '',
+    it: (o.itens || []).map(it => ({ desc: it.desc, qtd: it.qtd, alt: it.alt, larg: it.larg, m2: it.m2, cor: it.cor, bizt: it.bizt, total: it.total })),
+    tot: o.total || '',
+    f: o.forma || '',
+    p: o.prazo || '',
+    g: o.garantia || '',
+    ob: o.obs || '',
+    en: emp.nome || 'PROJMARMORES',
+    ec: emp.cnpj || '',
+    ee: emp.endereco || '',
+    eci: emp.cidade || '',
+    ew: emp.whatsappNum || emp.whatsapp || '5585994514804',
+    ei: emp.instagram || '',
+    ep: emp.pix || ''
+  };
+
+  function gerarLinkStateless() {
+    try {
+      const jsonStr = JSON.stringify(payloadAss);
+      const enc = new TextEncoder();
+      const bytes = enc.encode(jsonStr);
+      let binary = '';
+      for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]);
+      const b64url = btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+      return window.location.origin + '/assinar.html?d=' + b64url;
+    } catch (e) {
+      // Fallback para unescape
+      const jsonBytes = unescape(encodeURIComponent(JSON.stringify(payloadAss)));
+      const b64url = btoa(jsonBytes).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+      return window.location.origin + '/assinar.html?d=' + b64url;
+    }
+  }
+
+  function enviarMsgWhats(link) {
+    registrarEnvioOs(o);
+    const msg = `*${emp.nome} — ASSINATURA DIGITAL* ✍️\n\n`
+      + `Olá${o.nome ? ', ' + o.nome : ''}! Segue o link para revisar e assinar seu orçamento/contrato *${o.numero}* (Total: *${o.total}*):\n\n`
+      + link + '\n\n'
+      + 'É rápido: toque no link, confira os dados e assine com o dedo na tela.';
+    carregarListaContratos();
+    abrirWhats(o.tel, msg);
+  }
+
   fetch('/api/criar-contrato', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -1162,48 +1213,14 @@ function enviarOrcamentoAssinaturaWhats() {
     .then(r => r.json().then(data => ({ ok: r.ok, data })))
     .then(({ ok, data }) => {
       if (ok && data && data.id) {
-        return window.location.origin + '/assinar.html?id=' + data.id;
+        enviarMsgWhats(window.location.origin + '/assinar.html?id=' + data.id);
+      } else {
+        enviarMsgWhats(gerarLinkStateless());
       }
-      throw new Error((data && data.error) || 'Fallback stateless');
     })
     .catch(() => {
-      // Fallback sem Supabase: codifica apenas os dados compactos no link de assinatura
-      const endCliente = [o.end, o.num, o.apto, o.bairro].filter(Boolean).join(', ');
-      const payloadAss = {
-        n: o.numero,
-        c: o.nome || '',
-        cp: o.cnpj || '',
-        t: o.tel || '',
-        e: endCliente,
-        r: o.resp || '',
-        it: (o.itens || []).map(it => ({ desc: it.desc, qtd: it.qtd, alt: it.alt, larg: it.larg, m2: it.m2, cor: it.cor, bizt: it.bizt, total: it.total })),
-        tot: o.total || '',
-        f: o.forma || '',
-        p: o.prazo || '',
-        g: o.garantia || '',
-        ob: o.obs || '',
-        en: emp.nome || 'PROJMARMORES',
-        ec: emp.cnpj || '',
-        ee: emp.endereco || '',
-        eci: emp.cidade || '',
-        ew: emp.whatsappNum || emp.whatsapp || '5585994514804',
-        ei: emp.instagram || '',
-        ep: emp.pix || ''
-      };
-      const jsonBytes = unescape(encodeURIComponent(JSON.stringify(payloadAss)));
-      const b64url = btoa(jsonBytes).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-      return window.location.origin + '/assinar.html?d=' + b64url;
+      enviarMsgWhats(gerarLinkStateless());
     })
-    .then(link => {
-      registrarEnvioOs(o);
-      const msg = `*${emp.nome} — ASSINATURA DIGITAL* ✍️\n\n`
-        + `Olá${o.nome ? ', ' + o.nome : ''}! Segue o link para revisar e assinar seu orçamento/contrato *${o.numero}* (Total: *${o.total}*):\n\n`
-        + link + '\n\n'
-        + 'É rápido: toque no link, confira os dados e assine com o dedo na tela.';
-      carregarListaContratos();
-      abrirWhats(o.tel, msg);
-    })
-    .catch(err => alert(err.message || 'Erro ao enviar para assinatura digital.'))
     .finally(() => {
       btn.disabled = false;
       spinner.style.display = 'none';
