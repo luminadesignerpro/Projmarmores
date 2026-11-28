@@ -660,6 +660,9 @@
         <div class="field"><label>CNPJ / CPF da Empresa</label><input id="cfg-cnpj" placeholder="00.000.000/0001-00" /></div>
         <div class="field"><label>Validade do Orçamento (dias)</label><input id="cfg-validade" placeholder="7" inputmode="numeric" /></div>
       </div>
+      <div class="field-row">
+        <div class="field"><label>Próximo Nº da O.S. / Orçamento</label><input id="cfg-proxNum" type="number" min="1" placeholder="1" inputmode="numeric" /></div>
+      </div>
       <div class="actions" style="margin-top:8px;">
         <button class="btn btn-primary" onclick="salvarConfig()">💾 Salvar Configurações</button>
         <button class="btn btn-sec" onclick="resetarConfig()">🔄 Restaurar Padrão</button>
@@ -2093,6 +2096,7 @@ function carregarConfig() {
   document.getElementById('cfg-pix').value        = emp.pix || '';
   document.getElementById('cfg-validade').value   = emp.validadeDias || '7';
   const cnpjEl = document.getElementById('cfg-cnpj'); if (cnpjEl) cnpjEl.value = emp.cnpj || '';
+  const proxEl = document.getElementById('cfg-proxNum'); if (proxEl) proxEl.value = proxNumero || 1;
   atualizarPreviewConfig();
   renderOrganizadorAbas();
 }
@@ -2166,6 +2170,12 @@ function salvarConfig() {
     cnpj:        document.getElementById('cfg-cnpj').value.trim() || ''
   };
   saveEmpresa(emp);
+  const novoNum = parseInt(document.getElementById('cfg-proxNum')?.value, 10);
+  if (!isNaN(novoNum) && novoNum >= 1) {
+    proxNumero = novoNum;
+    save(K.nextNum, proxNumero);
+    atualizarNumeroDisplay();
+  }
   showMsg('cfg-msg', '✅ Configurações salvas com sucesso!', true);
   atualizarPreviewConfig();
 }
@@ -2220,7 +2230,7 @@ window.addEventListener('DOMContentLoaded', function() {
   proxNumero = load(K.nextNum, 1);
   if (typeof proxNumero !== 'number' || proxNumero < 1) proxNumero = 1;
 
-  if (historico.length) {
+  if (localStorage.getItem(K.nextNum) === null && historico.length) {
     const last = Math.max(...historico.map(o=>{const n=parseInt((o.numero||'').replace('#',''));return isNaN(n)?0:n;}));
     if (last >= proxNumero) proxNumero = last + 1;
   }
