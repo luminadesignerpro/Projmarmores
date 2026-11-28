@@ -1159,6 +1159,18 @@ function compartilharPdfWhats() {
   }
 }
 
+function registrarEnvioOs(o) {
+  if (editandoOsId) return;
+  const ord = { id: Date.now(), numero: o.numero, nome: o.nome, total: o.total, data_orc: o.data, dados: o };
+  historico.push(ord);
+  save(K.orders, historico);
+  proxNumero++;
+  save(K.nextNum, proxNumero);
+  atualizarNumeroDisplay();
+  renderHist();
+  renderSelectContratos();
+}
+
 function enviarWhatsApp() {
   const o = getOrc();
   const emp = getEmpresa();
@@ -1220,10 +1232,22 @@ function enviarWhatsApp() {
       return r.blob();
     })
     .then(blob => {
+      registrarEnvioOs(o);
       const fileName = `Orcamento-${(o.numero || '0001').replace('#', '')}.pdf`;
       const file = new File([blob], fileName, { type: 'application/pdf' });
 
-      // Baixa o PDF no aparelho
+      // No celular: compartilha o arquivo PDF diretamente (como na imagem 2)
+      if (navigator.share && navigator.canShare && navigator.canShare({ files: [file] })) {
+        return navigator.share({
+          title: `Orçamento ${o.numero} – ${emp.nome}`,
+          text: `Orçamento ${o.numero} - ${o.nome || 'Cliente'} (${o.total})`,
+          files: [file]
+        }).catch(e => {
+          if (e.name !== 'AbortError') console.warn(e);
+        });
+      }
+
+      // Fallback para computador: baixa o PDF e abre o WhatsApp no número cadastrado
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
@@ -1243,16 +1267,12 @@ function enviarWhatsApp() {
       const linkEl = document.getElementById('whats-direct-link');
       const shareBtn = document.getElementById('whats-share-pdf-btn');
       if (infoEl && linkEl) {
-        infoEl.innerHTML = `✅ PDF <strong>${esc(fileName)}</strong> baixado!<br><br>Escolha como enviar para <strong>${esc(o.nome || 'Cliente')}</strong> (${esc(o.tel)}):<br>• <strong>Abrir WhatsApp do Cliente</strong>: abre direto no número cadastrado (depois toque no 📎 Documento para anexar o PDF baixado).<br>• <strong>Compartilhar Arquivo PDF</strong>: envia o arquivo PDF direto para o WhatsApp (você escolhe o contato na lista).`;
+        infoEl.innerHTML = `✅ PDF <strong>${esc(fileName)}</strong> baixado!<br>Toque abaixo para abrir o WhatsApp direto no número <strong>${esc(o.tel)}</strong>${o.nome ? ` (${esc(o.nome)})` : ''} e anexe o PDF baixado.`;
         linkEl.href = waUrl;
-        if (shareBtn) {
-          const canShareFile = !!(navigator.share && navigator.canShare && navigator.canShare({ files: [file] }));
-          shareBtn.style.display = canShareFile ? 'block' : 'none';
-        }
+        if (shareBtn) shareBtn.style.display = 'none';
         document.getElementById('modal-whats-envio').style.display = 'flex';
       }
 
-      // Tenta abrir o WhatsApp diretamente no número cadastrado do cliente
       window.location.href = waUrl;
     })
     .catch(err => alert(err.message || 'Erro ao gerar PDF para WhatsApp.'))
@@ -2015,6 +2035,7 @@ function baixarPdfOrcamento() {
       return r.blob();
     })
     .then(blob => {
+      registrarEnvioOs(o);
       const fileName = `Orcamento-${(o.numero || '0001').replace('#', '')}.pdf`;
       if (navigator.share && navigator.canShare) {
         const file = new File([blob], fileName, { type: 'application/pdf' });
