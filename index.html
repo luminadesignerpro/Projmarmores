@@ -746,6 +746,28 @@
   </div>
 </div>
 
+<!-- ══ PASSWORD LOCK MODAL FOR PROTECTED USERS ══ -->
+<div id="modal-senha-user" class="modal-overlay" style="display:none" onclick="fecharModalSenhaUser(event)">
+  <div class="modal-box" onclick="event.stopPropagation()" style="max-width:380px;">
+    <div class="modal-title">
+      🔒 Usuário Protegido
+      <button class="modal-close" onclick="fecharModalSenhaUser()">✕</button>
+    </div>
+    <p id="modal-senha-desc" style="font-size:13px;color:var(--text2);margin-bottom:14px;line-height:1.5;">
+      Informe a senha para desbloquear esta ação.
+    </p>
+    <div class="field" style="margin-bottom:10px;">
+      <label>Senha</label>
+      <input id="modal-senha-input" type="password" placeholder="••••••••" autocomplete="current-password" />
+    </div>
+    <div id="modal-senha-erro" style="display:none;color:#ff7878;font-size:12.5px;font-weight:700;margin-bottom:10px;"></div>
+    <div class="actions" style="justify-content:flex-end;">
+      <button class="btn btn-sec" onclick="fecharModalSenhaUser()">Cancelar</button>
+      <button class="btn btn-primary" onclick="confirmarSenhaUser()">🔓 Desbloquear</button>
+    </div>
+  </div>
+</div>
+
 <script>
 // ══════════════════════════════════════════════
 //  STORAGE & KEYS
@@ -2151,6 +2173,70 @@ function baixarPdfOrcamento() {
 // ══════════════════════════════════════════════
 //  USERS
 // ══════════════════════════════════════════════
+let userAutorizadoId = null;
+let pendingUserAuthCallback = null;
+let pendingUserAuthTarget = null;
+
+function isUsuarioProtegido(u) {
+  if (!u) return false;
+  const uname = (u.username || '').trim().toLowerCase();
+  const nome = (u.nome || '').trim().toLowerCase();
+  return uname === 'admin' || uname === 'samuel' || nome === 'administrador' || nome === 'samuel';
+}
+
+function pedirSenhaUsuarioProtegido(u, acaoTexto, onAutorizado) {
+  pendingUserAuthTarget = u;
+  pendingUserAuthCallback = onAutorizado;
+  const modal = document.getElementById('modal-senha-user');
+  const desc = document.getElementById('modal-senha-desc');
+  const inp = document.getElementById('modal-senha-input');
+  const err = document.getElementById('modal-senha-erro');
+  desc.textContent = `O usuário "${u.nome || u.username}" (@${u.username}) é bloqueado com senha. Digite a senha deste usuário (ou do Administrador) para ${acaoTexto}.`;
+  inp.value = '';
+  err.style.display = 'none';
+  err.textContent = '';
+  modal.style.display = 'flex';
+  setTimeout(() => inp.focus(), 80);
+  inp.onkeydown = (e) => { if (e.key === 'Enter') confirmarSenhaUser(); };
+}
+
+function fecharModalSenhaUser(e) {
+  if (e && e.target !== e.currentTarget) return;
+  document.getElementById('modal-senha-user').style.display = 'none';
+  pendingUserAuthCallback = null;
+  pendingUserAuthTarget = null;
+}
+
+function confirmarSenhaUser() {
+  const inp = document.getElementById('modal-senha-input');
+  const err = document.getElementById('modal-senha-erro');
+  const senhaDigitada = inp.value;
+  if (!senhaDigitada) {
+    err.textContent = 'Informe a senha.';
+    err.style.display = 'block';
+    return;
+  }
+  const users = load(K.users);
+  const adminUser = users.find(x => (x.username || '').toLowerCase() === 'admin');
+  const target = pendingUserAuthTarget;
+  const valido = target && (
+    senhaDigitada === target.senha ||
+    (adminUser && senhaDigitada === adminUser.senha)
+  );
+  if (!valido) {
+    err.textContent = '❌ Senha incorreta!';
+    err.style.display = 'block';
+    inp.value = '';
+    inp.focus();
+    return;
+  }
+  const cb = pendingUserAuthCallback;
+  document.getElementById('modal-senha-user').style.display = 'none';
+  pendingUserAuthCallback = null;
+  pendingUserAuthTarget = null;
+  if (cb) cb();
+}
+
 function salvarUsuario() {
   const username = document.getElementById('u-username').value.trim().toLowerCase();
   const nome = document.getElementById('u-nome').value.trim();
@@ -2164,7 +2250,14 @@ function salvarUsuario() {
   if (!editandoUserId && users.find(u=>u.username===username)) { showMsg('user-msg','Usuário já existe.',false); return; }
   if (editandoUserId) {
     const idx = users.findIndex(u=>u.id===editandoUserId);
-    if (idx!==-1) { users[idx].nome=nome||users[idx].nome; if(senha) users[idx].senha=senha; }
+    if (idx!==-1) {
+      if (isUsuarioProtegido(users[idx]) && userAutorizadoId !== editandoUserId) {
+        showMsg('user-msg','🔒 Desbloqueie com a senha antes de alterar este usuário.',false);
+        return;
+      }
+      users[idx].nome=nome||users[idx].nome;
+      if(senha) users[idx].senha=senha;
+    }
     showMsg('user-msg','✅ Usuário atualizado!',true);
   } else {
     users.push({ id:Date.now(), username, nome:nome||username, senha, ativo:true, role:'user' });
@@ -2175,6 +2268,7 @@ function salvarUsuario() {
 
 function limparUsuario() {
   editandoUserId = null;
+  userAutorizadoId = null;
   ['u-username','u-nome','u-senha','u-senha2'].forEach(id=>{ const el=document.getElementById(id); if(el){ el.value=''; el.disabled=false; } });
   document.getElementById('btn-salvar-user').innerHTML = '💾 Salvar usuário';
 }
@@ -2183,17 +2277,36 @@ function editarUsuario(id) {
   const users = load(K.users);
   const u = users.find(x=>x.id===id);
   if (!u) return;
-  editandoUserId = id;
-  document.getElementById('u-username').value = u.username; document.getElementById('u-username').disabled = true;
-  document.getElementById('u-nome').value = u.nome||'';
-  document.getElementById('u-senha').value = ''; document.getElementById('u-senha2').value = '';
-  document.getElementById('btn-salvar-user').innerHTML = '💾 Atualizar usuário';
+  const abrirEdicao = () => {
+    editandoUserId = id;
+    userAutorizadoId = id;
+    document.getElementById('u-username').value = u.username; document.getElementById('u-username').disabled = true;
+    document.getElementById('u-nome').value = u.nome||'';
+    document.getElementById('u-senha').value = ''; document.getElementById('u-senha2').value = '';
+    document.getElementById('btn-salvar-user').innerHTML = '💾 Atualizar usuário';
+  };
+  if (isUsuarioProtegido(u)) {
+    pedirSenhaUsuarioProtegido(u, 'editar este usuário', abrirEdicao);
+  } else {
+    abrirEdicao();
+  }
 }
 
 function toggleUsuario(id) {
   const users = load(K.users);
   const idx = users.findIndex(u=>u.id===id);
-  if (idx!==-1) { users[idx].ativo = !users[idx].ativo; save(K.users,users); renderUsuarios(); }
+  if (idx===-1) return;
+  const u = users[idx];
+  const executarToggle = () => {
+    const lista = load(K.users);
+    const i = lista.findIndex(x=>x.id===id);
+    if (i!==-1) { lista[i].ativo = !lista[i].ativo; save(K.users,lista); renderUsuarios(); }
+  };
+  if (isUsuarioProtegido(u)) {
+    pedirSenhaUsuarioProtegido(u, u.ativo ? 'bloquear/desativar este usuário' : 'reativar este usuário', executarToggle);
+  } else {
+    executarToggle();
+  }
 }
 
 function renderUsuarios() {
@@ -2202,17 +2315,20 @@ function renderUsuarios() {
   const badge = document.getElementById('user-count');
   if (badge) badge.textContent = users.length;
   if (!users.length) { el.innerHTML = '<div class="empty">Nenhum usuário cadastrado.</div>'; return; }
-  el.innerHTML = users.map(u=>`
+  el.innerHTML = users.map(u=>{
+    const prot = isUsuarioProtegido(u);
+    return `
     <div class="cli-card">
       <div>
-        <div class="cli-name">${u.nome||u.username}</div>
+        <div class="cli-name">${u.nome||u.username} ${prot ? '<span style="font-size:11px;color:var(--gold-light);font-weight:700;">🔒 Protegido</span>' : ''}</div>
         <div class="cli-det">@${u.username} · ${u.ativo?'🟢 Ativo':'🔴 Inativo'}</div>
       </div>
       <div class="cli-btns">
         <button class="btn btn-sec btn-sm" onclick="editarUsuario(${u.id})">✏️ Editar</button>
         <button class="btn ${u.ativo?'btn-danger':'btn-gold'} btn-sm" onclick="toggleUsuario(${u.id})">${u.ativo?'✕':'✓'}</button>
       </div>
-    </div>`).join('');
+    </div>`;
+  }).join('');
 }
 
 // ══════════════════════════════════════════════
