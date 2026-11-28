@@ -17,6 +17,9 @@ module.exports = async (req, res) => {
     res.status(200).json({ id: data.id });
   } catch (e) {
     console.error(e);
-    res.status(500).json({ error: e.message || 'Erro ao criar contrato.' });
+    const msg = (e && e.message && e.message.includes('fetch failed'))
+      ? 'Falha ao conectar no Supabase. Verifique no painel do Supabase se o projeto não está pausado (Restore project) e confira SUPABASE_URL na Vercel.'
+      : (e.message || 'Erro ao criar contrato.');
+    res.status(500).json({ error: msg });
   }
 };
