@@ -1165,9 +1165,26 @@ function enviarOrcamentoAssinaturaWhats() {
   })
     .then(r => r.json().then(data => ({ ok: r.ok, data })))
     .then(({ ok, data }) => {
-      if (!ok) throw new Error(data.error || 'Erro ao criar link de assinatura digital.');
+      if (ok && data && data.id) {
+        return window.location.origin + '/assinar.html?id=' + data.id;
+      }
+      throw new Error((data && data.error) || 'Fallback stateless');
+    })
+    .catch(() => {
+      // Fallback sem Supabase: codifica o contrato direto no link de assinatura
+      const payloadAss = {
+        numero_os: o.numero,
+        cliente_nome: o.nome || '',
+        empresa_whats: emp.whatsappNum || '5585994514804',
+        empresa_nome: emp.nome || 'PROJMARMORES',
+        texto: texto
+      };
+      const jsonBytes = unescape(encodeURIComponent(JSON.stringify(payloadAss)));
+      const b64url = btoa(jsonBytes).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+      return window.location.origin + '/assinar.html?d=' + b64url;
+    })
+    .then(link => {
       registrarEnvioOs(o);
-      const link = window.location.origin + '/assinar.html?id=' + data.id;
       const msg = `*${emp.nome} — ASSINATURA DIGITAL* ✍️\n\n`
         + `Olá${o.nome ? ', ' + o.nome : ''}! Segue o link para revisar e assinar seu orçamento/contrato *${o.numero}* (Total: *${o.total}*):\n\n`
         + link + '\n\n'
@@ -1323,6 +1340,7 @@ function salvarOrdem() {
     if (editandoOsId) {
       const idx = historico.findIndex(x => x.id===editandoOsId);
       if (idx!==-1) historico[idx] = {...historico[idx], nome:o.nome, total:o.total, data_orc:o.data, dados:o};
+      else historico.push({ id: editandoOsId, numero:o.numero, nome:o.nome, total:o.total, data_orc:o.data, dados:o });
       save(K.orders, historico);
       alert('✅ Ordem '+o.numero+' atualizada com sucesso!');
       cancelarEdicaoOs();

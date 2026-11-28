@@ -152,6 +152,7 @@
 (function () {
   const params = new URLSearchParams(window.location.search);
   const contratoId = params.get('id');
+  const contratoDadosRaw = params.get('d');
 
   const telaLoading = document.getElementById('tela-loading');
   const telaErro = document.getElementById('tela-erro');
@@ -166,35 +167,53 @@
     telaErro.classList.remove('hidden');
   }
 
-  if (!contratoId) {
+  let modoStateless = false;
+  let empresaWhats = '5585994514804';
+  let empresaNome = 'PROJMARMORES';
+
+  function abrirFormulario(data) {
+    if (data.assinado) {
+      telaLoading.classList.add('hidden');
+      telaSucesso.classList.remove('hidden');
+      telaSucesso.querySelector('.subtitle').textContent =
+        'Este contrato já foi assinado por ' + (data.assinante_nome || '') + '.';
+      return;
+    }
+    const _numeroOs = data.numero_os || '';
+    const _clienteNome = data.cliente_nome || '';
+    if (data.empresa_whats) empresaWhats = String(data.empresa_whats).replace(/\D/g, '') || empresaWhats;
+    if (data.empresa_nome) empresaNome = data.empresa_nome;
+
+    document.getElementById('contrato-texto').textContent = data.texto;
+    document.getElementById('subtitulo').textContent =
+      (data.cliente_nome ? data.cliente_nome + ' — ' : '') + (data.numero_os || '');
+    telaLoading.classList.add('hidden');
+    telaForm.classList.remove('hidden');
+    requestAnimationFrame(() => iniciarCanvas(_numeroOs, _clienteNome));
+  }
+
+  if (contratoDadosRaw) {
+    try {
+      const b64 = contratoDadosRaw.replace(/-/g, '+').replace(/_/g, '/');
+      const jsonStr = decodeURIComponent(escape(atob(b64)));
+      const data = JSON.parse(jsonStr);
+      modoStateless = true;
+      abrirFormulario(data);
+    } catch (e) {
+      mostrarErro('Link inválido: não foi possível ler os dados do contrato.');
+    }
+  } else if (contratoId) {
+    fetch('/api/contrato?id=' + encodeURIComponent(contratoId))
+      .then(r => r.json().then(data => ({ ok: r.ok, data })))
+      .then(({ ok, data }) => {
+        if (!ok) throw new Error(data.error || 'Erro ao carregar contrato.');
+        abrirFormulario(data);
+      })
+      .catch(err => mostrarErro(err.message || 'Erro ao carregar contrato.'));
+  } else {
     mostrarErro('Link inválido: contrato não identificado.');
     return;
   }
-
-  fetch('/api/contrato?id=' + encodeURIComponent(contratoId))
-    .then(r => r.json().then(data => ({ ok: r.ok, data })))
-    .then(({ ok, data }) => {
-      if (!ok) throw new Error(data.error || 'Erro ao carregar contrato.');
-      if (data.assinado) {
-        telaLoading.classList.add('hidden');
-        telaSucesso.classList.remove('hidden');
-        telaSucesso.querySelector('.subtitle').textContent =
-          'Este contrato já foi assinado por ' + (data.assinante_nome || '') + '.';
-        return;
-      }
-      // Guardar info do contrato para notificação pós-assinatura
-      let _numeroOs = data.numero_os || '';
-      let _clienteNome = data.cliente_nome || '';
-
-      document.getElementById('contrato-texto').textContent = data.texto;
-      document.getElementById('subtitulo').textContent =
-        (data.cliente_nome ? data.cliente_nome + ' — ' : '') + (data.numero_os || '');
-      telaLoading.classList.add('hidden');
-      telaForm.classList.remove('hidden');
-      // Usar requestAnimationFrame para garantir que o canvas tenha dimensões corretas
-      requestAnimationFrame(() => iniciarCanvas(_numeroOs, _clienteNome));
-    })
-    .catch(err => mostrarErro(err.message || 'Erro ao carregar contrato.'));
 
   function iniciarCanvas(numeroOs, clienteNome) {
     const canvas = document.getElementById('signature-pad');
@@ -282,6 +301,27 @@
           assinaturaBase64 = canvas.toDataURL('image/png');
         }
 
+        function concluirAssinatura(nomeAssinante) {
+          telaForm.classList.add('hidden');
+          telaSucesso.classList.remove('hidden');
+          const msg = '✅ *Contrato assinado!*\n\n'
+            + '👤 Cliente: ' + (nomeAssinante || clienteNome || 'Não informado') + '\n'
+            + (numeroOs ? '📋 OS: ' + numeroOs + '\n' : '')
+            + '📅 Data: ' + new Date().toLocaleString('pt-BR') + '\n\n'
+            + 'Assinado digitalmente para ' + empresaNome + '.';
+          const btnNotif = document.getElementById('btn-notificar-pjm');
+          const fullWa = (empresaWhats.startsWith('55') && empresaWhats.length >= 12) ? empresaWhats : '55' + empresaWhats;
+          btnNotif.href = 'https://wa.me/' + fullWa + '?text=' + encodeURIComponent(msg);
+          btnNotif.style.display = 'inline-block';
+        }
+
+        const nomeAssinante = nomeInput.value.trim();
+
+        if (modoStateless) {
+          concluirAssinatura(nomeAssinante);
+          return;
+        }
+
         const controller = new AbortController();
         const timeoutId = setTimeout(() => controller.abort(), 15000); // 15s timeout
 
@@ -290,7 +330,7 @@
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             id: contratoId,
-            assinante_nome: nomeInput.value.trim(),
+            assinante_nome: nomeAssinante,
             assinatura_base64: assinaturaBase64
           }),
           signal: controller.signal
@@ -299,17 +339,7 @@
           .then(({ ok, data }) => {
             clearTimeout(timeoutId);
             if (!ok) throw new Error(data.error || 'Erro ao enviar assinatura.');
-            telaForm.classList.add('hidden');
-            telaSucesso.classList.remove('hidden');
-            // Montar link de notificação para PROJMARMORES (opcional - cliente toca se quiser)
-            const nomeAssinante = nomeInput.value.trim();
-            const msg = '✅ *Contrato assinado!*\n\n'
-              + '👤 Cliente: ' + (nomeAssinante || clienteNome || 'Não informado') + '\n'
-              + (numeroOs ? '📋 OS: ' + numeroOs + '\n' : '')
-              + '\nO cliente acabou de assinar o contrato digitalmente em projmarmoresapp-phi.vercel.app';
-            const btnNotif = document.getElementById('btn-notificar-pjm');
-            btnNotif.href = 'https://wa.me/5585994514804?text=' + encodeURIComponent(msg);
-            btnNotif.style.display = 'inline-block';
+            concluirAssinatura(nomeAssinante);
           })
           .catch(err => {
             clearTimeout(timeoutId);
