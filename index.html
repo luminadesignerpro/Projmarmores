@@ -663,7 +663,27 @@
       <div class="field-row">
         <div class="field"><label>Próximo Nº da O.S. / Orçamento</label><input id="cfg-proxNum" type="number" min="1" placeholder="1" inputmode="numeric" /></div>
       </div>
-      <div class="actions" style="margin-top:8px;">
+
+      <div style="margin-top:18px;padding-top:16px;border-top:1px solid var(--border-s);">
+        <div class="card-title" style="margin-bottom:8px;">📝 Modelo do Contrato</div>
+        <p style="font-size:12px;color:var(--muted);margin-bottom:12px;line-height:1.5;">
+          Personalize os textos que aparecem no PDF do Contrato e na tela de Assinatura Digital.
+        </p>
+        <div class="field-row">
+          <div class="field"><label>Nome do Vendedor no Contrato</label><input id="cfg-contrato-vendedor" placeholder="Ex: Samuel David / PROJMARMORES" /></div>
+          <div class="field"><label>Prazo Padrão de Entrega</label><input id="cfg-contrato-prazo" placeholder="20 dias úteis após conferir as medidas no local." /></div>
+        </div>
+        <div class="field" style="margin-bottom:10px;">
+          <label>Texto Introdutório do Contrato</label>
+          <textarea id="cfg-contrato-intro" rows="3" style="width:100%;padding:10px;border-radius:10px;border:1.5px solid var(--border-s);background:var(--surface);color:var(--text);font-family:inherit;font-size:13px;resize:vertical;" placeholder="As partes acima identificadas têm, entre si, justo e acertado o presente contrato..."></textarea>
+        </div>
+        <div class="field">
+          <label>Cláusulas Adicionais (opcional)</label>
+          <textarea id="cfg-contrato-clausulas" rows="3" style="width:100%;padding:10px;border-radius:10px;border:1.5px solid var(--border-s);background:var(--surface);color:var(--text);font-family:inherit;font-size:13px;resize:vertical;" placeholder="Ex: Garantias, condições de acesso à obra, etc."></textarea>
+        </div>
+      </div>
+
+      <div class="actions" style="margin-top:12px;">
         <button class="btn btn-primary" onclick="salvarConfig()">💾 Salvar Configurações</button>
         <button class="btn btn-sec" onclick="resetarConfig()">🔄 Restaurar Padrão</button>
       </div>
@@ -750,7 +770,12 @@ const EMPRESA_PADRAO = {
   whatsappNum: '5585994514804',
   instagram: '@projmarmores',
   pix: '05714829379',
-  validadeDias: '7'
+  validadeDias: '7',
+  cnpj: '',
+  contratoVendedor: '',
+  contratoIntro: 'As partes acima identificadas têm, entre si, justo e acertado o presente contrato de prestação de serviço, pelas condições de preço, forma e termo de pagamento descrito no presente.',
+  contratoPrazo: '20 dias úteis após conferir as medidas no local.',
+  contratoClausulas: ''
 };
 function getEmpresa() {
   try { return { ...EMPRESA_PADRAO, ...JSON.parse(localStorage.getItem(K.empresa) || '{}') }; }
@@ -1170,7 +1195,11 @@ function enviarOrcamentoAssinaturaWhats() {
     eci: emp.cidade || '',
     ew: emp.whatsappNum || emp.whatsapp || '5585994514804',
     ei: emp.instagram || '',
-    ep: emp.pix || ''
+    ep: emp.pix || '',
+    cv: emp.contratoVendedor || '',
+    ci: emp.contratoIntro || '',
+    cpz: emp.contratoPrazo || '',
+    ccl: emp.contratoClausulas || ''
   };
 
   function gerarLinkStateless() {
@@ -2202,6 +2231,10 @@ function carregarConfig() {
   document.getElementById('cfg-validade').value   = emp.validadeDias || '7';
   const cnpjEl = document.getElementById('cfg-cnpj'); if (cnpjEl) cnpjEl.value = emp.cnpj || '';
   const proxEl = document.getElementById('cfg-proxNum'); if (proxEl) proxEl.value = proxNumero || 1;
+  const cvEl = document.getElementById('cfg-contrato-vendedor'); if (cvEl) cvEl.value = emp.contratoVendedor || '';
+  const cpEl = document.getElementById('cfg-contrato-prazo'); if (cpEl) cpEl.value = emp.contratoPrazo || EMPRESA_PADRAO.contratoPrazo;
+  const ciEl = document.getElementById('cfg-contrato-intro'); if (ciEl) ciEl.value = emp.contratoIntro || EMPRESA_PADRAO.contratoIntro;
+  const ccEl = document.getElementById('cfg-contrato-clausulas'); if (ccEl) ccEl.value = emp.contratoClausulas || '';
   atualizarPreviewConfig();
   renderOrganizadorAbas();
 }
@@ -2272,7 +2305,11 @@ function salvarConfig() {
     instagram:   document.getElementById('cfg-instagram').value.trim() || EMPRESA_PADRAO.instagram,
     pix:         document.getElementById('cfg-pix').value.trim() || EMPRESA_PADRAO.pix,
     validadeDias:document.getElementById('cfg-validade').value.trim() || '7',
-    cnpj:        document.getElementById('cfg-cnpj').value.trim() || ''
+    cnpj:        document.getElementById('cfg-cnpj').value.trim() || '',
+    contratoVendedor:  document.getElementById('cfg-contrato-vendedor')?.value.trim() || '',
+    contratoPrazo:     document.getElementById('cfg-contrato-prazo')?.value.trim() || EMPRESA_PADRAO.contratoPrazo,
+    contratoIntro:     document.getElementById('cfg-contrato-intro')?.value.trim() || EMPRESA_PADRAO.contratoIntro,
+    contratoClausulas: document.getElementById('cfg-contrato-clausulas')?.value.trim() || ''
   };
   saveEmpresa(emp);
   const novoNum = parseInt(document.getElementById('cfg-proxNum')?.value, 10);
@@ -2302,7 +2339,9 @@ function atualizarPreviewConfig() {
     instagram:   document.getElementById('cfg-instagram')?.value || EMPRESA_PADRAO.instagram,
     pix:         document.getElementById('cfg-pix')?.value || EMPRESA_PADRAO.pix,
     validadeDias:document.getElementById('cfg-validade')?.value || '7',
-    cnpj:        document.getElementById('cfg-cnpj')?.value || ''
+    cnpj:        document.getElementById('cfg-cnpj')?.value || '',
+    contratoVendedor: document.getElementById('cfg-contrato-vendedor')?.value || '',
+    contratoPrazo:    document.getElementById('cfg-contrato-prazo')?.value || EMPRESA_PADRAO.contratoPrazo
   };
   const prev = document.getElementById('cfg-preview');
   if (prev) {

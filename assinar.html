@@ -48,8 +48,38 @@
     .subtitle {
       color: var(--muted);
       font-size: 13px;
-      margin-bottom: 20px;
+      margin-bottom: 16px;
       text-align: center;
+    }
+
+    .pdf-actions {
+      width: 100%;
+      max-width: 500px;
+      display: flex;
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+
+    .btn-pdf-view {
+      flex: 1;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 11px 12px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--gold-light);
+      font-size: 13px;
+      font-weight: 700;
+      text-decoration: none;
+      font-family: 'Outfit', sans-serif;
+      transition: background 0.15s;
+    }
+
+    .btn-pdf-view:active {
+      background: rgba(201, 168, 76, 0.15);
     }
 
     #contrato-texto {
@@ -189,6 +219,11 @@
     <h1>Assinatura Digital</h1>
     <p class="subtitle" id="subtitulo">PROJMARMORES</p>
 
+    <div class="pdf-actions" id="pdf-actions" style="display:none;">
+      <a id="btn-ver-pdf-orc" class="btn-pdf-view" href="#" target="_blank" rel="noopener">📄 PDF Orçamento</a>
+      <a id="btn-ver-pdf-con" class="btn-pdf-view" href="#" target="_blank" rel="noopener">📑 PDF Contrato</a>
+    </div>
+
     <div id="contrato-texto"></div>
 
     <label for="nome-input">Seu nome completo</label>
@@ -223,6 +258,19 @@
         telaErro.classList.remove('hidden');
       }
 
+      function encodeBase64Url(obj) {
+        const jsonStr = JSON.stringify(obj);
+        try {
+          const bytes = new TextEncoder().encode(jsonStr);
+          let binary = '';
+          for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]);
+          return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+        } catch (e) {
+          const jsonBytes = unescape(encodeURIComponent(jsonStr));
+          return btoa(jsonBytes).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+        }
+      }
+
       let modoStateless = false;
       let empresaWhats = '5585994514804';
       let empresaNome = 'PROJMARMORES';
@@ -243,43 +291,59 @@
         document.getElementById('contrato-texto').textContent = data.texto;
         document.getElementById('subtitulo').textContent =
           (data.cliente_nome ? data.cliente_nome + ' — ' : '') + (data.numero_os || '');
+
+        if (data.pdfPayload) {
+          const b64Pdf = encodeBase64Url(data.pdfPayload);
+          document.getElementById('btn-ver-pdf-orc').href = '/api/gerar-pdf-orcamento?d=' + b64Pdf;
+          document.getElementById('btn-ver-pdf-con').href = '/api/gerar-pdf-contrato?d=' + b64Pdf;
+          document.getElementById('pdf-actions').style.display = 'flex';
+        }
+
         telaLoading.classList.add('hidden');
         telaForm.classList.remove('hidden');
         requestAnimationFrame(() => iniciarCanvas(_numeroOs, _clienteNome));
       }
 
       function montarContratoCompacto(c) {
-        const hoje = new Date().toLocaleDateString('pt-BR', { day: '2-digit', month: 'long', year: 'numeric' });
+        const hoje = new Date().toLocaleDateString('pt-BR');
         const itensStr = (c.it || []).map((it, i) => {
           let det = '';
-          if (it.alt && it.larg) det += ` [Dimensões: ${it.alt}m x ${it.larg}m = ${it.m2}]`;
-          if (it.cor) det += ` [Cor: ${it.cor}]`;
-          if (it.bizt) det += ` [Lapidação/Bizotê: ${it.bizt}]`;
-          return `  ${i + 1}. ${it.desc}${det} - Qtd: ${it.qtd} - Total: ${it.total}`;
+          if (it.alt && it.larg) det += ` (${it.alt}m x ${it.larg}m = ${it.m2})`;
+          if (it.cor) det += ` - ${it.cor}`;
+          if (it.bizt) det += ` - ${it.bizt}`;
+          return `  ${it.qtd || '1'}  ${it.desc}${det}  —  ${it.total || ''}`;
         }).join('\n') || '  (itens não especificados)';
 
-        return `CONTRATO DE PRESTAÇÃO DE SERVIÇOS\nN° ${c.n || ''}\n${c.eci || 'Itaitinga - CE'}, ${hoje}\n\n`
-          + `CONTRATADA:\nRazão Social: ${c.en || 'PROJMARMORES'}\n`
-          + (c.ec ? `CNPJ/CPF: ${c.ec}\n` : '')
-          + `Endereço: ${c.ee || ''}\nWhatsApp: ${c.ew || ''}\nInstagram: ${c.ei || ''}\n\n`
-          + `CONTRATANTE (CLIENTE):\nNome: ${c.c || 'Não informado'}\n`
+        const vendedor = c.cv || c.en || 'PROJMARMORES';
+        const intro = c.ci || 'As partes acima identificadas têm, entre si, justo e acertado o presente contrato de prestação de serviço, pelas condições de preço, forma e termo de pagamento descrito no presente.';
+        const prazo = c.p || c.cpz || '20 dias úteis após conferir as medidas no local.';
+
+        return `CONTRATO DE SERVIÇO — N° ${c.n || ''}\nData: ${hoje}\n\n`
+          + `CONTRATADA: ${c.en || 'PROJMARMORES'}`
+          + (c.ec ? ` | CNPJ/CPF: ${c.ec}` : '') + `\n`
+          + `Endereço: ${c.ee || ''}${c.eci ? ' - ' + c.eci : ''}\n`
+          + `Vendedor: ${vendedor} | Telefone: ${c.ew || ''}\n\n`
+          + `DADOS DO CLIENTE:\n`
+          + `Nome/Razão Social: ${c.c || 'Não informado'}\n`
           + (c.cp ? `CPF/CNPJ: ${c.cp}\n` : '')
-          + `WhatsApp/Tel: ${c.t || 'Não informado'}\nEndereço: ${c.e || 'Não informado'}\n`
+          + `Telefone: ${c.t || 'Não informado'}\n`
+          + `Endereço: ${c.e || 'Não informado'}\n`
           + (c.r ? `Responsável: ${c.r}\n` : '')
-          + `\nCLÁUSULA 1ª – DO OBJETO\n${itensStr}\n\n`
-          + `CLÁUSULA 2ª – DO VALOR E FORMA DE PAGAMENTO\nValor Total: ${c.tot || 'R$ 0,00'}\nForma de Pagamento: ${c.f || 'À vista'}\n`
-          + (c.ob ? `Observações: ${c.ob}\n` : '')
-          + `Chave Pix: ${c.ep || ''}\n\n`
-          + `CLÁUSULA 3ª – PRAZO DE ENTREGA: ${c.p || 'a combinar'}\n`
-          + `CLÁUSULA 4ª – GARANTIA: ${c.g || '1 (um) ano'}\n\n`
-          + `CLÁUSULA 5ª – DAS OBRIGAÇÕES\n5.1 – A CONTRATADA executará os serviços com materiais de qualidade e mão de obra especializada.\n5.2 – A CONTRATANTE garantirá o acesso ao local nos dias combinados e efetuará o pagamento acordado.`;
+          + `\n${intro}\n\n`
+          + `DO OBJETO CONTRATO:\n${itensStr}\n\n`
+          + `PRAZO DE ENTREGA: ${prazo}\n\n`
+          + `FORMA DE PAGAMENTO:\n`
+          + `Valor do serviço total ${c.tot || 'R$ 0,00'}${c.f ? ' (' + c.f + ')' : ''}.`
+          + (c.ob ? ` ${c.ob}.` : '')
+          + (c.g ? ` Garantia: ${c.g}.` : '')
+          + (c.ep ? ` Chave Pix: ${c.ep}.` : '')
+          + (c.ccl ? `\n\n${c.ccl}` : '');
       }
 
       if (contratoDadosRaw) {
         try {
           let b64 = contratoDadosRaw.replace(/-/g, '+').replace(/_/g, '/');
           while (b64.length % 4) b64 += '=';
-          // Decodifica base64url -> bytes -> UTF-8 (compatível com TextEncoder do lado do cliente)
           const binaryStr = atob(b64);
           const bytes2 = new Uint8Array(binaryStr.length);
           for (let i = 0; i < binaryStr.length; i++) bytes2[i] = binaryStr.charCodeAt(i);
@@ -290,12 +354,40 @@
             jsonStr = decodeURIComponent(escape(binaryStr));
           }
           const raw = JSON.parse(jsonStr);
+          const pdfPayload = raw.texto ? null : {
+            numero: raw.n || '',
+            nome: raw.c || '',
+            cnpj: raw.cp || '',
+            tel: raw.t || '',
+            endereco: raw.e || '',
+            resp: raw.r || '',
+            itens: raw.it || [],
+            total: raw.tot || '',
+            forma: raw.f || '',
+            prazo: raw.p || '',
+            garantia: raw.g || '',
+            obs: raw.ob || '',
+            empresa: {
+              nome: raw.en || 'PROJMARMORES',
+              cnpj: raw.ec || '',
+              endereco: raw.ee || '',
+              cidade: raw.eci || '',
+              whatsapp: raw.ew || '',
+              instagram: raw.ei || '',
+              pix: raw.ep || '',
+              contratoVendedor: raw.cv || '',
+              contratoIntro: raw.ci || '',
+              contratoPrazo: raw.cpz || '',
+              contratoClausulas: raw.ccl || ''
+            }
+          };
           const data = raw.texto ? raw : {
             numero_os: raw.n || '',
             cliente_nome: raw.c || '',
             empresa_whats: raw.ew || '5585994514804',
             empresa_nome: raw.en || 'PROJMARMORES',
-            texto: montarContratoCompacto(raw)
+            texto: montarContratoCompacto(raw),
+            pdfPayload: pdfPayload
           };
           modoStateless = true;
           abrirFormulario(data);
@@ -393,7 +485,6 @@
             btnConfirmar.disabled = true;
             btnConfirmar.textContent = 'Enviando...';
 
-            // Pegar imagem diretamente do canvas principal (com fundo branco já pintado)
             let assinaturaBase64 = '';
             try {
               assinaturaBase64 = canvas.toDataURL('image/jpeg', 0.6);
@@ -423,7 +514,7 @@
             }
 
             const controller = new AbortController();
-            const timeoutId = setTimeout(() => controller.abort(), 15000); // 15s timeout
+            const timeoutId = setTimeout(() => controller.abort(), 15000);
 
             fetch('/api/assinar', {
               method: 'POST',
