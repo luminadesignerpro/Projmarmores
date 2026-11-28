@@ -1230,7 +1230,7 @@ function enviarWhatsApp() {
       a.download = fileName;
       a.click();
 
-      const msg = `Olá${o.nome ? ', ' + o.nome : ''}! Segue o orçamento *${o.numero}* da *${emp.nome}*.\nTotal: *${o.total}* | Pagamento: ${o.forma}${pdfLink ? `\n\n📄 *Abrir Orçamento em PDF:*\n${pdfLink}` : ''}`;
+      const msg = `Olá${o.nome ? ', ' + o.nome : ''}! Segue o orçamento *${o.numero}* em PDF da *${emp.nome}*.\nTotal: *${o.total}* | Pagamento: ${o.forma}`;
       const waUrl = `https://api.whatsapp.com/send?phone=${fullNum}&text=${encodeURIComponent(msg)}`;
 
       ultimoPdfWhats = {
@@ -1243,7 +1243,7 @@ function enviarWhatsApp() {
       const linkEl = document.getElementById('whats-direct-link');
       const shareBtn = document.getElementById('whats-share-pdf-btn');
       if (infoEl && linkEl) {
-        infoEl.innerHTML = `✅ PDF <strong>${esc(fileName)}</strong> baixado!<br>Toque abaixo para abrir o WhatsApp direto no número <strong>${esc(o.tel)}</strong>${o.nome ? ` (${esc(o.nome)})` : ''} já com o link do PDF, ou anexe o arquivo baixado.`;
+        infoEl.innerHTML = `✅ PDF <strong>${esc(fileName)}</strong> baixado!<br><br>Escolha como enviar para <strong>${esc(o.nome || 'Cliente')}</strong> (${esc(o.tel)}):<br>• <strong>Abrir WhatsApp do Cliente</strong>: abre direto no número cadastrado (depois toque no 📎 Documento para anexar o PDF baixado).<br>• <strong>Compartilhar Arquivo PDF</strong>: envia o arquivo PDF direto para o WhatsApp (você escolhe o contato na lista).`;
         linkEl.href = waUrl;
         if (shareBtn) {
           const canShareFile = !!(navigator.share && navigator.canShare && navigator.canShare({ files: [file] }));
