@@ -723,23 +723,6 @@
   </div>
 </div>
 
-<!-- ══ WHATSAPP PDF MODAL ══ -->
-<div id="modal-whats-envio" class="modal-overlay" style="display:none" onclick="fecharModalWhats(event)">
-  <div class="modal-box" onclick="event.stopPropagation()">
-    <div class="modal-title">
-      📱 Enviar Orçamento no WhatsApp
-      <button class="modal-close" onclick="fecharModalWhats()">✕</button>
-    </div>
-    <p id="whats-modal-info" style="font-size:13px;color:var(--text2);line-height:1.55;margin-bottom:14px;"></p>
-    <a id="whats-direct-link" href="#" target="_blank" rel="noopener" class="btn btn-whats btn-full" style="text-decoration:none;margin-bottom:10px;">
-      📲 Abrir WhatsApp do Cliente
-    </a>
-    <button id="whats-share-pdf-btn" class="btn btn-gold btn-full" onclick="compartilharPdfWhats()" style="display:none;">
-      📎 Compartilhar Arquivo PDF
-    </button>
-  </div>
-</div>
-
 <script>
 // ══════════════════════════════════════════════
 //  STORAGE & KEYS
@@ -1140,25 +1123,6 @@ function abrirWhats(tel, msg) {
   window.location.href = url;
 }
 
-let ultimoPdfWhats = null;
-
-function fecharModalWhats(e) {
-  if (!e || e.target === document.getElementById('modal-whats-envio')) {
-    document.getElementById('modal-whats-envio').style.display = 'none';
-  }
-}
-
-function compartilharPdfWhats() {
-  if (!ultimoPdfWhats || !ultimoPdfWhats.file) return;
-  if (navigator.share && navigator.canShare && navigator.canShare({ files: [ultimoPdfWhats.file] })) {
-    navigator.share({
-      title: ultimoPdfWhats.title,
-      text: ultimoPdfWhats.text,
-      files: [ultimoPdfWhats.file]
-    }).catch(e => { if (e.name !== 'AbortError') console.warn(e); });
-  }
-}
-
 function registrarEnvioOs(o) {
   if (editandoOsId) return;
   const ord = { id: Date.now(), numero: o.numero, nome: o.nome, total: o.total, data_orc: o.data, dados: o };
@@ -1256,24 +1220,9 @@ function enviarWhatsApp() {
 
       const msg = `Olá${o.nome ? ', ' + o.nome : ''}! Segue o orçamento *${o.numero}* em PDF da *${emp.nome}*.\nTotal: *${o.total}* | Pagamento: ${o.forma}`;
       const waUrl = `https://api.whatsapp.com/send?phone=${fullNum}&text=${encodeURIComponent(msg)}`;
-
-      ultimoPdfWhats = {
-        file,
-        title: `Orçamento ${o.numero} – ${emp.nome}`,
-        text: `Orçamento ${o.numero} - ${o.nome || 'Cliente'} (${o.total})`
-      };
-
-      const infoEl = document.getElementById('whats-modal-info');
-      const linkEl = document.getElementById('whats-direct-link');
-      const shareBtn = document.getElementById('whats-share-pdf-btn');
-      if (infoEl && linkEl) {
-        infoEl.innerHTML = `✅ PDF <strong>${esc(fileName)}</strong> baixado!<br>Toque abaixo para abrir o WhatsApp direto no número <strong>${esc(o.tel)}</strong>${o.nome ? ` (${esc(o.nome)})` : ''} e anexe o PDF baixado.`;
-        linkEl.href = waUrl;
-        if (shareBtn) shareBtn.style.display = 'none';
-        document.getElementById('modal-whats-envio').style.display = 'flex';
-      }
-
-      window.location.href = waUrl;
+      setTimeout(() => {
+        window.location.href = waUrl;
+      }, 700);
     })
     .catch(err => alert(err.message || 'Erro ao gerar PDF para WhatsApp.'))
     .finally(() => {
