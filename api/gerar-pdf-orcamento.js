@@ -394,9 +394,20 @@ async function gerarPdfOrcamento(dados, fetchLogo) {
 }
 
 module.exports = async (req, res) => {
-  if (req.method !== 'POST') return res.status(405).json({ error: 'Método não permitido' });
+  if (req.method !== 'POST' && req.method !== 'GET') {
+    return res.status(405).json({ error: 'Método não permitido' });
+  }
   try {
-    const dados = req.body || {};
+    let dados = {};
+    if (req.method === 'GET') {
+      const raw = req.query && req.query.d ? String(req.query.d) : '';
+      if (!raw) return res.status(400).json({ error: 'Dados do orçamento não informados.' });
+      const b64 = raw.replace(/-/g, '+').replace(/_/g, '/');
+      const jsonStr = Buffer.from(b64, 'base64').toString('utf8');
+      dados = JSON.parse(jsonStr);
+    } else {
+      dados = req.body || {};
+    }
 
     const fetchLogo = async () => {
       const host = req.headers.host;
