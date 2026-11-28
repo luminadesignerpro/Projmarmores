@@ -107,7 +107,7 @@
   .msg.erro { color: var(--err-fg); }
   .msg.sucesso { color: var(--ok-fg); }
   .loading, .sucesso-tela { text-align: center; margin-top: 60px; }
-  .hidden { display: none; }
+  .hidden { display: none !important; }
 </style>
 </head>
 <body>
@@ -192,11 +192,46 @@
     requestAnimationFrame(() => iniciarCanvas(_numeroOs, _clienteNome));
   }
 
+  function montarContratoCompacto(c) {
+    const hoje = new Date().toLocaleDateString('pt-BR', { day: '2-digit', month: 'long', year: 'numeric' });
+    const itensStr = (c.it || []).map((it, i) => {
+      let det = '';
+      if (it.alt && it.larg) det += ` [Dimensões: ${it.alt}m x ${it.larg}m = ${it.m2}]`;
+      if (it.cor) det += ` [Cor: ${it.cor}]`;
+      if (it.bizt) det += ` [Lapidação/Bizotê: ${it.bizt}]`;
+      return `  ${i + 1}. ${it.desc}${det} - Qtd: ${it.qtd} - Total: ${it.total}`;
+    }).join('\n') || '  (itens não especificados)';
+
+    return `CONTRATO DE PRESTAÇÃO DE SERVIÇOS\nN° ${c.n || ''}\n${c.eci || 'Itaitinga - CE'}, ${hoje}\n\n`
+      + `CONTRATADA:\nRazão Social: ${c.en || 'PROJMARMORES'}\n`
+      + (c.ec ? `CNPJ/CPF: ${c.ec}\n` : '')
+      + `Endereço: ${c.ee || ''}\nWhatsApp: ${c.ew || ''}\nInstagram: ${c.ei || ''}\n\n`
+      + `CONTRATANTE (CLIENTE):\nNome: ${c.c || 'Não informado'}\n`
+      + (c.cp ? `CPF/CNPJ: ${c.cp}\n` : '')
+      + `WhatsApp/Tel: ${c.t || 'Não informado'}\nEndereço: ${c.e || 'Não informado'}\n`
+      + (c.r ? `Responsável: ${c.r}\n` : '')
+      + `\nCLÁUSULA 1ª – DO OBJETO\n${itensStr}\n\n`
+      + `CLÁUSULA 2ª – DO VALOR E FORMA DE PAGAMENTO\nValor Total: ${c.tot || 'R$ 0,00'}\nForma de Pagamento: ${c.f || 'À vista'}\n`
+      + (c.ob ? `Observações: ${c.ob}\n` : '')
+      + `Chave Pix: ${c.ep || ''}\n\n`
+      + `CLÁUSULA 3ª – PRAZO DE ENTREGA: ${c.p || 'a combinar'}\n`
+      + `CLÁUSULA 4ª – GARANTIA: ${c.g || '1 (um) ano'}\n\n`
+      + `CLÁUSULA 5ª – DAS OBRIGAÇÕES\n5.1 – A CONTRATADA executará os serviços com materiais de qualidade e mão de obra especializada.\n5.2 – A CONTRATANTE garantirá o acesso ao local nos dias combinados e efetuará o pagamento acordado.`;
+  }
+
   if (contratoDadosRaw) {
     try {
-      const b64 = contratoDadosRaw.replace(/-/g, '+').replace(/_/g, '/');
+      let b64 = contratoDadosRaw.replace(/-/g, '+').replace(/_/g, '/');
+      while (b64.length % 4) b64 += '=';
       const jsonStr = decodeURIComponent(escape(atob(b64)));
-      const data = JSON.parse(jsonStr);
+      const raw = JSON.parse(jsonStr);
+      const data = raw.texto ? raw : {
+        numero_os: raw.n || '',
+        cliente_nome: raw.c || '',
+        empresa_whats: raw.ew || '5585994514804',
+        empresa_nome: raw.en || 'PROJMARMORES',
+        texto: montarContratoCompacto(raw)
+      };
       modoStateless = true;
       abrirFormulario(data);
     } catch (e) {

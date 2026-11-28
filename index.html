@@ -1171,13 +1171,28 @@ function enviarOrcamentoAssinaturaWhats() {
       throw new Error((data && data.error) || 'Fallback stateless');
     })
     .catch(() => {
-      // Fallback sem Supabase: codifica o contrato direto no link de assinatura
+      // Fallback sem Supabase: codifica apenas os dados compactos no link de assinatura
+      const endCliente = [o.end, o.num, o.apto, o.bairro].filter(Boolean).join(', ');
       const payloadAss = {
-        numero_os: o.numero,
-        cliente_nome: o.nome || '',
-        empresa_whats: emp.whatsappNum || '5585994514804',
-        empresa_nome: emp.nome || 'PROJMARMORES',
-        texto: texto
+        n: o.numero,
+        c: o.nome || '',
+        cp: o.cnpj || '',
+        t: o.tel || '',
+        e: endCliente,
+        r: o.resp || '',
+        it: (o.itens || []).map(it => ({ desc: it.desc, qtd: it.qtd, alt: it.alt, larg: it.larg, m2: it.m2, cor: it.cor, bizt: it.bizt, total: it.total })),
+        tot: o.total || '',
+        f: o.forma || '',
+        p: o.prazo || '',
+        g: o.garantia || '',
+        ob: o.obs || '',
+        en: emp.nome || 'PROJMARMORES',
+        ec: emp.cnpj || '',
+        ee: emp.endereco || '',
+        eci: emp.cidade || '',
+        ew: emp.whatsappNum || emp.whatsapp || '5585994514804',
+        ei: emp.instagram || '',
+        ep: emp.pix || ''
       };
       const jsonBytes = unescape(encodeURIComponent(JSON.stringify(payloadAss)));
       const b64url = btoa(jsonBytes).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
