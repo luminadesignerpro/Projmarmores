@@ -484,6 +484,10 @@
         <span id="pdf-orc-spinner" class="spinner" style="display:none"></span>
         <span id="pdf-orc-btn-text">📄 Enviar Orçamento em PDF</span>
       </button>
+      <button class="btn btn-ia btn-full" id="btn-whats-assinatura" onclick="enviarOrcamentoAssinaturaWhats()" style="margin-top:10px">
+        <span id="whats-ass-spinner" class="spinner" style="display:none"></span>
+        <span id="whats-ass-btn-text">✍️ Enviar para Assinatura Digital (WhatsApp)</span>
+      </button>
       <button class="btn btn-primary btn-full" id="btn-salvar-os" onclick="salvarOrdem()" style="margin-top:10px">✅ Salvar Ordem de Serviço</button>
       <button class="btn btn-sec btn-full" id="btn-cancelar-os" onclick="cancelarEdicaoOs()" style="margin-top:8px;display:none">✕ Cancelar Edição</button>
     </div>
@@ -1120,10 +1124,63 @@ function atualizarNumeroDisplay() {
 //  WHATSAPP
 // ══════════════════════════════════════════════
 function abrirWhats(tel, msg) {
-  const num = tel.replace(/\D/g,'');
+  const num = (tel || '').replace(/\D/g,'');
   if (!num || num.length < 10) { alert('Número de WhatsApp inválido: "'+tel+'". Verifique o campo WhatsApp/Tel do cliente.'); return; }
-  const url = 'https://api.whatsapp.com/send?phone=55'+num+'&text='+encodeURIComponent(msg);
+  const fullNum = (num.startsWith('55') && num.length >= 12) ? num : '55' + num;
+  const url = 'https://api.whatsapp.com/send?phone='+fullNum+'&text='+encodeURIComponent(msg);
   window.location.href = url;
+}
+
+function enviarOrcamentoAssinaturaWhats() {
+  const o = getOrc();
+  const emp = getEmpresa();
+  if (!o.nome && !o.itens.length) {
+    alert('Preencha pelo menos o nome do cliente ou um item antes de enviar.');
+    return;
+  }
+  const rawTel = (o.tel || '').replace(/\D/g, '');
+  if (!rawTel || rawTel.length < 10) {
+    alert('Informe o WhatsApp/Tel do cliente (ou selecione um cliente cadastrado) para enviar para assinatura digital.');
+    return;
+  }
+
+  const btn = document.getElementById('btn-whats-assinatura');
+  const spinner = document.getElementById('whats-ass-spinner');
+  const btnTxt = document.getElementById('whats-ass-btn-text');
+  btn.disabled = true;
+  spinner.style.display = 'inline-block';
+  btnTxt.textContent = ' Gerando link de assinatura...';
+
+  const texto = montarTextoContrato(o);
+
+  fetch('/api/criar-contrato', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      numero_os: o.numero,
+      cliente_nome: o.nome || '',
+      cliente_tel: o.tel || '',
+      texto: texto
+    })
+  })
+    .then(r => r.json().then(data => ({ ok: r.ok, data })))
+    .then(({ ok, data }) => {
+      if (!ok) throw new Error(data.error || 'Erro ao criar link de assinatura digital.');
+      registrarEnvioOs(o);
+      const link = window.location.origin + '/assinar.html?id=' + data.id;
+      const msg = `*${emp.nome} — ASSINATURA DIGITAL* ✍️\n\n`
+        + `Olá${o.nome ? ', ' + o.nome : ''}! Segue o link para revisar e assinar seu orçamento/contrato *${o.numero}* (Total: *${o.total}*):\n\n`
+        + link + '\n\n'
+        + 'É rápido: toque no link, confira os dados e assine com o dedo na tela.';
+      carregarListaContratos();
+      abrirWhats(o.tel, msg);
+    })
+    .catch(err => alert(err.message || 'Erro ao enviar para assinatura digital.'))
+    .finally(() => {
+      btn.disabled = false;
+      spinner.style.display = 'none';
+      btnTxt.textContent = '✍️ Enviar para Assinatura Digital (WhatsApp)';
+    });
 }
 
 function registrarEnvioOs(o) {
@@ -1538,39 +1595,30 @@ function renderSelectContratos() {
     historico.slice().reverse().map(o=>`<option value="${o.id}">${o.numero} – ${o.nome||'Cliente sem nome'} (${o.total})</option>`).join('');
 }
 
-function gerarContrato() {
-  const id = document.getElementById('sel-orcamento-contrato').value;
-  if (!id) { alert('Selecione uma Ordem de Serviço para gerar o contrato.'); return; }
-  const os = historico.find(x=>String(x.id)===String(id));
-  if (!os||!os.dados) { alert('Dados da OS não encontrados.'); return; }
-  const btn = document.getElementById('btn-gerar-contrato');
-  const spinner = document.getElementById('contrato-spinner');
-  const btnTxt = document.getElementById('contrato-btn-text');
-  btn.disabled = true; spinner.style.display = 'inline-block'; btnTxt.textContent = ' Gerando...';
-  setTimeout(() => {
-    const d = os.dados;
-    const hoje = new Date().toLocaleDateString('pt-BR',{day:'2-digit',month:'long',year:'numeric'});
-    const endCliente = [d.end,d.num,d.apto,d.bairro].filter(Boolean).join(', ');
-    const itensStr = (d.itens||[]).map((it,i)=>{
-      let detalhe = '';
-      if (it.alt && it.larg) detalhe += ` [Dimensões: ${it.alt}m x ${it.larg}m = ${it.m2}]`;
-      if (it.cor) detalhe += ` [Cor: ${it.cor}]`;
-      if (it.bizt) detalhe += ` [Lapidação/Bizotê: ${it.bizt}]`;
-      return `  ${i+1}. ${it.desc}${detalhe} - Qtd: ${it.qtd} - Total: ${it.total}`;
-    }).join('\n') || '  (itens não especificados)';
+function montarTextoContrato(d) {
+  const emp = getEmpresa();
+  const hoje = new Date().toLocaleDateString('pt-BR',{day:'2-digit',month:'long',year:'numeric'});
+  const endCliente = [d.end,d.num,d.apto,d.bairro].filter(Boolean).join(', ');
+  const itensStr = (d.itens||[]).map((it,i)=>{
+    let detalhe = '';
+    if (it.alt && it.larg) detalhe += ` [Dimensões: ${it.alt}m x ${it.larg}m = ${it.m2}]`;
+    if (it.cor) detalhe += ` [Cor: ${it.cor}]`;
+    if (it.bizt) detalhe += ` [Lapidação/Bizotê: ${it.bizt}]`;
+    return `  ${i+1}. ${it.desc}${detalhe} - Qtd: ${it.qtd} - Total: ${it.total}`;
+  }).join('\n') || '  (itens não especificados)';
 
-    const contrato = `CONTRATO DE PRESTAÇÃO DE SERVIÇOS
+  return `CONTRATO DE PRESTAÇÃO DE SERVIÇOS
 N° ${d.numero}
-Itaitinga - CE, ${hoje}
+${emp.cidade || 'Itaitinga - CE'}, ${hoje}
 
 ══════════════════════════════════════════════════════════════
 
 CONTRATADA:
-Razão Social.....: PROJMARMORES
-Endereço.........: José Rebouças Lins 1895, Jabuti
-WhatsApp.........: (85) 99451-4804
-Instagram........: @projmarmores
-Cidade...........: Itaitinga - CE
+Razão Social.....: ${emp.nome}
+${emp.cnpj?'CNPJ/CPF.........: '+emp.cnpj+'\n':''}Endereço.........: ${emp.endereco}
+WhatsApp.........: ${emp.whatsapp}
+Instagram........: ${emp.instagram}
+Cidade...........: ${emp.cidade}
 
 CONTRATANTE (CLIENTE):
 Nome.............: ${d.nome||'Não informado'}
@@ -1583,7 +1631,7 @@ ${d.resp?'Responsável......: '+d.resp:''}
 CLÁUSULA 1ª – DO OBJETO
 
 A CONTRATADA obriga-se a fornecer e instalar ao CONTRATANTE os seguintes
-serviços de marmoraria, granitos e importados:
+serviços de ${emp.subtitulo || 'marmoraria, granitos e importados'}:
 
 ${itensStr}
 
@@ -1596,7 +1644,7 @@ Forma de Pagamento: ${d.forma||'À vista'}
 ${d.obs?'\nObservações: '+d.obs:''}
 
 A CONTRATANTE efetuará o pagamento conforme a forma descrita acima.
-Chave Pix para pagamento: 05714829379
+Chave Pix para pagamento: ${emp.pix}
 
 ══════════════════════════════════════════════════════════════
 
@@ -1623,19 +1671,30 @@ CLÁUSULA 5ª – DAS OBRIGAÇÕES DAS PARTES
 
 ══════════════════════════════════════════════════════════════
 
-Itaitinga - CE, ${hoje}
+${emp.cidade || 'Itaitinga - CE'}, ${hoje}
 
 
 _________________________________________________
-CONTRATADA: PROJMARMORES
-WhatsApp: (85) 99451-4804
+CONTRATADA: ${emp.nome}
+WhatsApp: ${emp.whatsapp}
 
 
 _________________________________________________
 CONTRATANTE: ${d.nome||'_______________________________'}
 WhatsApp: ${d.tel||'_________________________________'}`;
+}
 
-    document.getElementById('contrato-texto').textContent = contrato;
+function gerarContrato() {
+  const id = document.getElementById('sel-orcamento-contrato').value;
+  if (!id) { alert('Selecione uma Ordem de Serviço para gerar o contrato.'); return; }
+  const os = historico.find(x=>String(x.id)===String(id));
+  if (!os||!os.dados) { alert('Dados da OS não encontrados.'); return; }
+  const btn = document.getElementById('btn-gerar-contrato');
+  const spinner = document.getElementById('contrato-spinner');
+  const btnTxt = document.getElementById('contrato-btn-text');
+  btn.disabled = true; spinner.style.display = 'inline-block'; btnTxt.textContent = ' Gerando...';
+  setTimeout(() => {
+    document.getElementById('contrato-texto').textContent = montarTextoContrato(os.dados);
     document.getElementById('contrato-resultado-area').style.display = 'block';
     btn.disabled = false; spinner.style.display = 'none'; btnTxt.textContent = '✨ Gerar Contrato';
   }, 600);
